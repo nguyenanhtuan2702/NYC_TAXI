@@ -222,6 +222,59 @@ check('#24 sau khi ngắt: metadata đã xác nhận bản B',
       con.execute('select etag, evidence, last_check_status from control.source_file_meta '
                   'where source_file_name = ?', [file3]).fetchone() == ('B', 'DOWNLOAD', 'UNCHANGED'))
 con.close()
+
+
+# ------------------------------------------------------------------ #26 CSV zone lỗi
+def load_module(name, rel):
+    s = importlib.util.spec_from_file_location(name, os.path.join(ROOT, *rel.split('/')))
+    m = importlib.util.module_from_spec(s)
+    s.loader.exec_module(m)
+    return m
+
+
+ZL = load_module('load_zone_lookup', 'mage/data_loaders/load_zone_lookup.py')
+ZE = load_module('export_zone_lookup', 'mage/data_exporters/export_zone_lookup.py')
+ZE.export_zone_lookup(ZL.load_zone_lookup(
+    zone_csv_path=os.path.join(ROOT, 'data', 'reference', 'taxi_zone_lookup.csv')))
+con = connect()
+check('#26 CSV thật nạp SUCCESS (265 khu vực)', scalar(con, 'select count(*) from raw.taxi_zone_lookup') == 265)
+con.close()
+
+HEADER = 'LocationID,Borough,Zone,service_zone\n'
+bad_csvs = {
+    'file rỗng hoàn toàn': ('', 'không có dòng'),
+    'chỉ có header': (HEADER, 'không có dòng'),
+    'sai header': ('ID,Borough,Zone,service_zone\n1,EWR,Newark Airport,EWR\n', 'thiếu cột'),
+    'trùng LocationID': (HEADER + '1,EWR,Newark Airport,EWR\n1,Queens,Jamaica Bay,Boro Zone\n', 'trùng'),
+    'borough chỉ có khoảng trắng': (HEADER + '1,   ,Newark Airport,EWR\n', 'borough trống'),
+    'LocationID không phải số': (HEADER + 'abc,EWR,Newark Airport,EWR\n', 'không phải số'),
+    # Lỗi ở bước đọc (loader tự ghi FAILED, exporter không chạy):
+    'CSV hỏng (số cột lệch)': (HEADER + '1,EWR,Newark Airport,EWR\n2,Queens,Jamaica,Boro,x,y\n', 'ParserError'),
+    'thiếu file': (None, 'FileNotFoundError'),
+}
+for case, (content, needle) in bad_csvs.items():
+    path = os.path.join(WORK, 'bad_zone.csv')
+    if content is None:
+        path = os.path.join(WORK, 'khong_co_file.csv')
+    else:
+        with open(path, 'w', encoding='utf-8') as fh:
+            fh.write(content)
+    try:
+        ZE.export_zone_lookup(ZL.load_zone_lookup(zone_csv_path=path))
+        check(f'#26 {case}: phải báo lỗi', False)
+        continue
+    except RuntimeError:
+        pass
+    con = connect()
+    status, msg = con.execute(
+        "select status, error_message from control.etl_control where pipeline_name = 'ingest_zone_lookup' "
+        'order by control_id desc limit 1').fetchone()
+    check(f'#26 {case}: log FAILED có tên file và lý do',
+          status == 'FAILED' and 'taxi_zone_lookup.csv' in msg and needle in msg, msg)
+    check(f'#26 {case}: giữ lookup tốt gần nhất (265)',
+          scalar(con, 'select count(*) from raw.taxi_zone_lookup') == 265)
+    con.close()
+
 shutil.rmtree(WORK, ignore_errors=True)
 failed = [n for n, ok in results if not ok]
 print(f'=== {len(results) - len(failed)}/{len(results)} PASS' + (f' | FAIL: {failed}' if failed else ''))

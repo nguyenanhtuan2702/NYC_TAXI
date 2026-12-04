@@ -13,7 +13,7 @@ File trong repo:
 
 | File | Nội dung |
 |---|---|
-| `powerbi/scripts/export_bi.py` | Xuất 5 mart + 7 Dimension ra `data/bi/*.parquet` (+ `_manifest.json`), chế độ read_only |
+| `powerbi/scripts/export_bi.py` | Xuất 5 mart + 7 Dimension ra `data/bi/*.parquet` (+ `_manifest.json` có số dòng, sha256 từng file), chế độ read_only. **Cả bộ hoặc không gì cả (#17):** xuất đủ vào `data/bi/.staging`, kiểm số dòng rồi mới công bố cả bộ, manifest sau cùng; lỗi khi xuất thì `data/bi` giữ nguyên bộ cũ; lỗi khi công bố (vd Power BI đang khóa file) thì khôi phục bộ cũ. Công bố đi theo nhật ký `data/bi/.publish_journal.json`: trước khi đổi file, nhật ký được ghi nguyên tử (ghi + fsync file `.tmp` rồi `os.replace`, nên không bao giờ là JSON dở dang), xóa nhật ký khi bộ mới vào đủ (điểm chốt), sau đó mới xóa `.backup`. Nếu tiến trình bị ngắt giữa chừng (Ctrl+C, kill, mất điện), lần chạy sau thấy nhật ký và trả về nguyên bộ cũ trước khi làm gì khác. Chỉ khôi phục: `export_bi.py --recover-only`. **Không refresh Power BI trong lúc đang chạy export**: trong vài giây đổi tên file, Power BI có thể thấy bộ thiếu file. `--zip` (#21) đóng gói đúng bộ vừa công bố thành `data/bi/NYC_Taxi_PowerBI_<giờ VN>.zip` và đọc kiểm tra lại. Test: `tests/test_export_bi.py` |
 | `powerbi/scripts/build_map_shapes.py` | Shapefile `data/reference/taxi_zones.zip` → `powerbi/map_shapes/taxi_zones.topojson` + `taxi_zone_centroids.csv` (đã commit sẵn, chỉ chạy lại khi shapefile đổi) |
 | `powerbi/queries/*.pq` | Truy vấn Power Query (M), mỗi file một bảng |
 | `powerbi/dax/measures.dax` | Toàn bộ measure DAX, dạng `DEFINE MEASURE` cho DAX query view |

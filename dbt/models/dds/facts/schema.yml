@@ -20,6 +20,22 @@ models:
                 to: ref('dim_date')
                 field: datesk
 
+      - name: pickuptimesk
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_time')
+                field: timesk
+
+      - name: dropofftimesk
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_time')
+                field: timesk
+
       - name: pickuplocationsk
         data_tests:
           - not_null
@@ -59,6 +75,22 @@ models:
               arguments:
                 to: ref('dim_rate_code')
                 field: ratecodesk
+
+      - name: passengergroupsk
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_passenger_group')
+                field: passengergroupsk
+
+      - name: distancegroupsk
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_distance_group')
+                field: distancegroupsk
 
       - name: totaltrips
         data_tests:
@@ -133,3 +165,64 @@ unit_tests:
         - {sourcerownumber: 3, vendorsk: -3, paymenttypesk: -3, ratecodesk: -3, pickuplocationsk: -3, dropofflocationsk: -3}
         - {sourcerownumber: 4, vendorsk: 5, paymenttypesk: 9, ratecodesk: 7, pickuplocationsk: -3, dropofflocationsk: -3}
         - {sourcerownumber: 5, vendorsk: 1, paymenttypesk: 1, ratecodesk: 1, pickuplocationsk: 13201, dropofflocationsk: -3}
+
+  # #37: mốc nhóm cự ly theo đúng nhãn: Under 2 = [0, 2), 2-5 = [2, 5], Over 5 = (5, +∞).
+  # 5,00005 phải vào Over 5 (trước đây mốc LONG là 5,0001 nên rơi vào 2-5).
+  - name: ut_fact_distance_group_bounds
+    description: "Chuyến đúng mốc 2 vào 2-5 miles, đúng mốc 5 vào 2-5 miles, ngay trên 5 (5,00005) vào Over 5, giá trị rất lớn (1e13, vượt trần cũ 1e12) vẫn vào Over 5."
+    model: fact_taxi_trips
+    overrides:
+      macros:
+        is_incremental: false
+    given:
+      - input: ref('stg_yellow_taxi_trips')
+        rows:
+          - {source_row_number: 1, is_valid_for_fact: true, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:20:00', trip_distance: 0}
+          - {source_row_number: 2, is_valid_for_fact: true, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:20:00', trip_distance: 1.99}
+          - {source_row_number: 3, is_valid_for_fact: true, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:20:00', trip_distance: 2}
+          - {source_row_number: 4, is_valid_for_fact: true, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:20:00', trip_distance: 4.99}
+          - {source_row_number: 5, is_valid_for_fact: true, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:20:00', trip_distance: 5}
+          - {source_row_number: 6, is_valid_for_fact: true, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:20:00', trip_distance: 5.00005}
+          - {source_row_number: 7, is_valid_for_fact: true, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:20:00', trip_distance: 5.0001}
+          - {source_row_number: 8, is_valid_for_fact: true, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:20:00', trip_distance: 5.01}
+          - {source_row_number: 9, is_valid_for_fact: true, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:20:00', trip_distance: 100}
+          - {source_row_number: 10, is_valid_for_fact: true, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:20:00', trip_distance: 10000000000000}
+      - input: ref('dim_distance_group')
+        rows:
+          - {distancegroupsk: -1, mindistance: -1, maxdistance: -1, mininclusive: true, maxinclusive: true}
+          - {distancegroupsk: 1, mindistance: 0, maxdistance: 2, mininclusive: true, maxinclusive: false}
+          - {distancegroupsk: 2, mindistance: 2, maxdistance: 5, mininclusive: true, maxinclusive: true}
+          - {distancegroupsk: 3, mindistance: 5, maxdistance: 999999.9999, mininclusive: false, maxinclusive: true}
+      - input: ref('dim_vendor')
+        rows:
+          - {vendorsk: -1, vendorid: -1}
+      - input: ref('dim_payment_type')
+        rows:
+          - {paymenttypesk: -1, paymenttypeid: -1}
+      - input: ref('dim_rate_code')
+        rows:
+          - {ratecodesk: -1, ratecodeid: -1}
+      - input: ref('dim_location')
+        rows:
+          - {locationsk: -1, locationid: -1, validfrom: '1900-01-01', validto: '9999-12-31'}
+      - input: ref('dim_date')
+        rows:
+          - {datesk: 20240110, fulldate: '2024-01-10'}
+      - input: ref('dim_time')
+        rows:
+          - {timesk: 800, hour: 8, minute: 0}
+      - input: ref('dim_passenger_group')
+        rows:
+          - {passengergroupsk: 0, minpassengers: 0, maxpassengers: 0}
+    expect:
+      rows:
+        - {sourcerownumber: 1, distancegroupsk: 1}
+        - {sourcerownumber: 2, distancegroupsk: 1}
+        - {sourcerownumber: 3, distancegroupsk: 2}
+        - {sourcerownumber: 4, distancegroupsk: 2}
+        - {sourcerownumber: 5, distancegroupsk: 2}
+        - {sourcerownumber: 6, distancegroupsk: 3}
+        - {sourcerownumber: 7, distancegroupsk: 3}
+        - {sourcerownumber: 8, distancegroupsk: 3}
+        - {sourcerownumber: 9, distancegroupsk: 3}
+        - {sourcerownumber: 10, distancegroupsk: 3}

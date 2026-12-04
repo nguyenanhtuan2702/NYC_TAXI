@@ -43,6 +43,14 @@ Hoặc trên giao diện Mage (<http://localhost:6789>): mở pipeline, chỉnh 
 
 1. **Tải file**: nếu `data/raw/<file>` chưa có (hoặc `force_download`) thì tải vào `<file>.tmp`, kiểm đủ `Content-Length`, đọc thử bằng `read_parquet`; thử lại 3 lần (chờ 3s, 6s). HTTP 403/404 (tháng nguồn chưa phát hành) dừng ngay, không thử lại. Bản local cũ chỉ bị thay **sau khi** dữ liệu từ bản mới đã commit, nên tải lỗi không làm mất bản cũ.
 2. **Tất cả hoặc không (#18)**: một transaction gồm `DELETE` các dòng cũ của file, `INSERT ... SELECT FROM read_parquet(...)`, ghi log `SUCCESS` vào `control.etl_control` và ghi phiên bản nguồn vào `control.source_file_meta`. Lỗi ở bất kỳ bước nào (kể cả số dòng nạp khác số dòng đọc) thì `ROLLBACK` cả bốn; log `FAILED` ghi riêng **sau** rollback. Dữ liệu raw, log và phiên bản nguồn không bao giờ lệch nhau. Chạy lại một file không tạo dòng trùng. `ingest_zone_lookup` cũng ghi log SUCCESS trong cùng transaction với dữ liệu.
+
+**Kiểm tra Zone Lookup trước khi ghi (#26):** `export_zone_lookup.validate_zone_lookup` chặn các lỗi sau:
+- file rỗng, hoặc chỉ có header;
+- thiếu cột `LocationID` / `Borough` / `Zone` / `service_zone`;
+- `LocationID` trống, không phải số nguyên dương, hoặc trùng;
+- `Borough` hoặc `Zone` chỉ toàn khoảng trắng.
+
+Khi gặp lỗi: ghi log `FAILED` kèm tên file và lý do (`VALIDATION taxi_zone_lookup.csv: ...`), pipeline báo lỗi, và `raw.taxi_zone_lookup` **giữ nguyên bản tốt gần nhất**. Lỗi ngay ở bước đọc cũng có log: loader `load_zone_lookup` tự ghi `FAILED` (`READ taxi_zone_lookup.csv (...): FileNotFoundError / ParserError ...`) rồi báo lỗi. Các lỗi này gồm thiếu file, CSV hỏng (số cột lệch, dấu nháy hở) và lỗi mã hóa. Chữ `N/A` trong nguồn được giữ nguyên (`keep_default_na=False`). dbt test `assert_zone_lookup_valid` là lớp chặn thứ hai ở staging. Ca kiểm thử nằm trong `tests/test_ingest_edge_cases.py`.
 3. **Khớp cột theo tên, không phân biệt hoa thường** (`VendorID` → `vendor_id`, `Airport_fee` → `airport_fee`).
    - **Kiểm tra schema drift:** file thiếu một cột bắt buộc thì lần nạp **FAILED**, log ghi danh sách cột hiện có, không nạp NULL âm thầm.
    - Chỉ `cbd_congestion_fee` được phép thiếu ở các file trước 2025-01 (khi đó nạp NULL).

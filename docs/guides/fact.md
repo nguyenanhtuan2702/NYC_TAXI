@@ -24,8 +24,13 @@ Tài liệu này mô tả chi tiết thiết kế, quy tắc làm sạch dữ li
   - không có dữ liệu mới → không thay đổi gì (chạy 0,3 s);
   - nạp thêm file mới → chỉ chèn file đó;
   - **nạp lại một file đã có** (Mage thay dòng raw của file bằng batch mới) → dòng Fact cũ của file bị thay, **không trùng**.
-- File bị xóa hẳn khỏi `raw`: `pre_hook` của model xóa các dòng Fact có `sourcefilename` không còn trong `raw.yellow_tripdata` trước mỗi lần chạy incremental.
-- Nhóm cự ly tra theo khoảng nửa mở `[mindistance, mindistance của nhóm kế tiếp)`; mốc trên của nhóm cuối là `1e12` (không dùng `OR ... IS NULL`, vì điều kiện đó làm DuckDB không đẩy được bộ lọc `batch_id` xuống trước join, bước Fact chậm từ ~1 s lên ~50 s).
+- **Fact thay đúng tập dòng của file nạp lại, kể cả tập rỗng (#4):** trước mỗi lần chạy incremental, `pre_hook` xóa mọi dòng Fact mà cặp `(sourcefilename, batchid)` không còn trong `raw.yellow_tripdata`. Bao gồm cả hai trường hợp:
+  - file bị xóa hẳn khỏi `raw`;
+  - file được nạp lại với batch mới nhưng **0 dòng hợp lệ**. delete+insert chỉ xóa file có dòng mới, nên trước đây dòng cũ của file này còn sót trong Fact.
+- Nhóm cự ly (#37): Fact tra theo cận dưới của từng nhóm, đọc cột `mininclusive` của `dim_distance_group`. Nhóm có cận dưới mở (LONG: `> 5`) dùng `nextafter(5, +infinity)`. Vì vậy:
+  - 5 → MEDIUM;
+  - 5,00005 → LONG (không rơi vào khe 5–5,0001).
+  Mốc trên của nhóm cuối là `+infinity`, nên mọi giá trị > 5 đều vào LONG (không dùng `OR ... IS NULL`, vì điều kiện đó làm DuckDB không đẩy được bộ lọc `batch_id` xuống trước join, bước Fact chậm từ ~1 s lên ~50 s).
 
 ```powershell
 .\tasks.ps1 dbt-build dds                       # build 8 Dimension + Fact + test
@@ -33,7 +38,15 @@ Tài liệu này mô tả chi tiết thiết kế, quy tắc làm sạch dữ li
 docker compose exec -T -w /home/src/dbt mage dbt build --select fact_taxi_trips --full-refresh --profiles-dir .
 ```
 
-**Test** (`dbt/models/dds/facts/schema.yml`, `dbt/tests/facts/`): `not_null` và `relationships` cho các khóa SK; `assert_fact_matches_staging` so số dòng Fact theo từng file với số dòng staging có `is_valid_for_fact` (bắt nạp trùng, mất dòng do join, file thiếu hoặc thừa).
+**Test** (`dbt/models/dds/facts/schema.yml`, `dbt/tests/facts/`): `not_null` và `relationships` cho **đủ 11 khóa SK** (#34: thêm `pickuptimesk`, `dropofftimesk`, `passengergroupsk`, `distancegroupsk`); unit test `ut_fact_distance_group_bounds` (mốc 0 / 1,99 / 2 / 4,99 / 5 / 5,00005 / 5,0001 / 100) và `ut_fact_unknown_split`; `assert_fact_matches_staging` so số dòng Fact theo từng file với số dòng staging có `is_valid_for_fact` (bắt nạp trùng, mất dòng do join, file thiếu hoặc thừa).
+
+**Kịch bản end-to-end** `tests/test_dbt_scenarios.py` chạy trên một DuckDB tạm, không đụng kho thật. Lệnh chạy: `docker compose exec -T mage python /home/src/tests/test_dbt_scenarios.py`. Kịch bản #4:
+1. Nạp lại file A với 0 dòng hợp lệ → Fact không còn dòng nào của A.
+2. Nạp lại A với 1 dòng → Fact có đúng 1 dòng, mang batch mới.
+3. Chạy lại lần nữa → không đổi.
+4. Xóa file B khỏi raw → Fact không còn B.
+
+Kịch bản #34 (đổi zone SCD2): xem `dimension.md`.
 
 **Kết quả 18/11/2026 trên 24 tháng (2024-01 → 2025-12):**
 
@@ -112,8 +125,12 @@ Theo trang 4 của `modeling.pdf`, các measures phái sinh sau được định
 - **`AvgPassengersPerTrip`** = `SUM(PassengerCount) / SUM(TotalTrips)`
 - **`AvgDistancePerTrip`** = `SUM(TripDistance) / SUM(TotalTrips)`
 - **`AvgTripDuration`** = `SUM(TripDurationMinutes) / SUM(TotalTrips)`
-- **`AvgSpeed`** = `SUM(TripDistance) / (SUM(TripDurationMinutes) / 60.0)` *(mph)*
-- **`AvgTipRate`** = `SUM(TipAmount) / NULLIF(SUM(FareAmount), 0) * 100%`
+- **Vận tốc (#31): tử số và mẫu số phải lấy trên cùng một tập chuyến.** Tập đó gồm các chuyến có vận tốc hợp lệ: quãng đường > 0, thời lượng > 0, vận tốc ≤ ngưỡng DQ09 (100 mph). Có hai cách đọc, đặt tên khác nhau để không lẫn:
+  - **`AvgSpeed`**: trung bình vận tốc **từng chuyến** (modeling.pdf trang 4–5), `= SUM(SumTripSpeed) / SUM(ValidSpeedTrips)`. Trong mart: `sum(sum_trip_speed) / sum(valid_speed_trips)`.
+  - **`OverallSpeed`**: vận tốc **tổng thể** của câu B1 (modeling.pdf trang 9), `= tổng dặm / tổng giờ`, tính trên đúng tập chuyến hợp lệ ở trên. Trong mart: `sum(valid_speed_distance) / sum(valid_speed_hours)`, chỉ có ở `mart_trip_profile`.
+  - **Không** dùng `SUM(TripDistance) / SUM(TripDurationMinutes)` của mọi chuyến: tử và mẫu khác tập, nên chuyến 0 dặm hoặc thời lượng lỗi làm lệch kết quả.
+- **`AvgTipRate`** (#31): tỷ lệ boa tổng thể của câu B1 (modeling.pdf trang 9), `= SUM(TipAmount) / SUM(FareAmount) × 100%`. Chỉ tính trên chuyến **thanh toán thẻ tín dụng** có `FareAmount > 0`, vì tiền boa tiền mặt không được ghi nhận. Trong mart: `sum(credit_tip_amount) / sum(credit_fare_amount)`. Trung bình tỷ lệ boa từng chuyến (modeling.pdf trang 4) là `sum(sum_trip_tip_rate) / sum(valid_tip_rate_trips)`, cùng tập chuyến.
+- Định nghĩa cột mart và DAX tương ứng: xem [olap.md](olap.md) mục công thức và `powerbi/dax/measures.dax`.
 
 ---
 
