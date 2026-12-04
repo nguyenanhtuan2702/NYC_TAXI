@@ -14,6 +14,8 @@ powerbi/**/*.pbix
 # Log kiểm thử sinh tự động (giữ một lần chạy mẫu đã được commit)
 docs/test_plans_and_logs/runs/*
 !docs/test_plans_and_logs/runs/run_20261118T115030Z.*
+# Lượt QA full nghiệm thu 04/12/2026 (53 PASS, 0 FAIL, quét lớn bật)
+!docs/test_plans_and_logs/runs/run_20261204T032404Z.*
 
 # Môi trường
 .env
