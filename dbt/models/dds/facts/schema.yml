@@ -67,3 +67,69 @@ models:
       - name: totalamount
         data_tests:
           - not_null
+
+unit_tests:
+  # #30: mã NULL, mã nguồn âm (-1, -2 trùng SK đặc biệt), mã dương ngoài từ điển và mã hợp lệ phải vào
+  # đúng nhóm, xét độc lập cho vendor, payment, rate code, khu vực đón và khu vực trả.
+  # Dimension giả lập CÓ SẴN các dòng -1, -2, -3: nếu phép nối khớp theo mã thô, mã nguồn -1/-2 sẽ rơi
+  # nhầm vào Unknown/Missing code và test FAIL.
+  - name: ut_fact_unknown_split
+    description: "NULL -> -2 Missing code; mã nguồn âm -> -3 Unmapped code; mã dương lạ -> dòng Unmapped code riêng (vendor/payment/rate) hoặc -3 (khu vực); mã hợp lệ -> SK của nó; không dòng nào -1."
+    model: fact_taxi_trips
+    overrides:
+      macros:
+        is_incremental: false
+    given:
+      - input: ref('stg_yellow_taxi_trips')
+        rows:
+          - {source_row_number: 1, is_valid_for_fact: true, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:20:00', vendor_id: null, payment_type: null, ratecode_id: null, pu_location_id: null, do_location_id: 132}
+          - {source_row_number: 2, is_valid_for_fact: true, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:20:00', vendor_id: -1, payment_type: -1, ratecode_id: -1, pu_location_id: -1, do_location_id: null}
+          - {source_row_number: 3, is_valid_for_fact: true, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:20:00', vendor_id: -2, payment_type: -2, ratecode_id: -2, pu_location_id: -2, do_location_id: -2}
+          - {source_row_number: 4, is_valid_for_fact: true, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:20:00', vendor_id: 5, payment_type: 9, ratecode_id: 7, pu_location_id: 999, do_location_id: 999}
+          - {source_row_number: 5, is_valid_for_fact: true, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:20:00', vendor_id: 1, payment_type: 1, ratecode_id: 1, pu_location_id: 132, do_location_id: -1}
+      - input: ref('dim_vendor')
+        rows:
+          - {vendorsk: -1, vendorid: -1, vendorname: Unknown}
+          - {vendorsk: -2, vendorid: -2, vendorname: Missing code}
+          - {vendorsk: -3, vendorid: -3, vendorname: Unmapped code}
+          - {vendorsk: 1, vendorid: 1, vendorname: Creative Mobile Technologies}
+          - {vendorsk: 5, vendorid: 5, vendorname: Unmapped code}
+      - input: ref('dim_payment_type')
+        rows:
+          - {paymenttypesk: -1, paymenttypeid: -1, paymenttypename: Unknown}
+          - {paymenttypesk: -2, paymenttypeid: -2, paymenttypename: Missing code}
+          - {paymenttypesk: -3, paymenttypeid: -3, paymenttypename: Unmapped code}
+          - {paymenttypesk: 1, paymenttypeid: 1, paymenttypename: Credit card}
+          - {paymenttypesk: 9, paymenttypeid: 9, paymenttypename: Unmapped code}
+      - input: ref('dim_rate_code')
+        rows:
+          - {ratecodesk: -1, ratecodeid: -1, ratecodename: Unknown}
+          - {ratecodesk: -2, ratecodeid: -2, ratecodename: Missing code}
+          - {ratecodesk: -3, ratecodeid: -3, ratecodename: Unmapped code}
+          - {ratecodesk: 1, ratecodeid: 1, ratecodename: Standard rate}
+          - {ratecodesk: 7, ratecodeid: 7, ratecodename: Unmapped code}
+      - input: ref('dim_location')
+        rows:
+          - {locationsk: -1, locationid: -1, borough: Unknown, validfrom: '1900-01-01', validto: '9999-12-31'}
+          - {locationsk: -2, locationid: -2, borough: Missing code, validfrom: '1900-01-01', validto: '9999-12-31'}
+          - {locationsk: -3, locationid: -3, borough: Unmapped code, validfrom: '1900-01-01', validto: '9999-12-31'}
+          - {locationsk: 13201, locationid: 132, borough: Queens, validfrom: '1900-01-01', validto: '9999-12-31'}
+      - input: ref('dim_date')
+        rows:
+          - {datesk: 20240110, fulldate: '2024-01-10'}
+      - input: ref('dim_time')
+        rows:
+          - {timesk: 800, hour: 8, minute: 0}
+      - input: ref('dim_passenger_group')
+        rows:
+          - {passengergroupsk: 0, minpassengers: 0, maxpassengers: 0}
+      - input: ref('dim_distance_group')
+        rows:
+          - {distancegroupsk: 1, mindistance: 0}
+    expect:
+      rows:
+        - {sourcerownumber: 1, vendorsk: -2, paymenttypesk: -2, ratecodesk: -2, pickuplocationsk: -2, dropofflocationsk: 13201}
+        - {sourcerownumber: 2, vendorsk: -3, paymenttypesk: -3, ratecodesk: -3, pickuplocationsk: -3, dropofflocationsk: -2}
+        - {sourcerownumber: 3, vendorsk: -3, paymenttypesk: -3, ratecodesk: -3, pickuplocationsk: -3, dropofflocationsk: -3}
+        - {sourcerownumber: 4, vendorsk: 5, paymenttypesk: 9, ratecodesk: 7, pickuplocationsk: -3, dropofflocationsk: -3}
+        - {sourcerownumber: 5, vendorsk: 1, paymenttypesk: 1, ratecodesk: 1, pickuplocationsk: 13201, dropofflocationsk: -3}

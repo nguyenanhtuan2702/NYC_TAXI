@@ -112,7 +112,7 @@ DIMENSIONS = [
     {"name": "DimTime", "table": "dds.dimtime", "sk": "timesk", "natural": ["hour", "minute"],
      "cols": ["timesk", "hour", "minute", "timeofday", "timeslot"], "expected_count": 1441},
     {"name": "DimLocation", "table": "dds.dimlocation", "sk": "locationsk", "natural": ["locationid", "versionno"],
-     "cols": ["locationsk", "locationid", "borough", "zone", "servicezone", "versionno", "validfrom", "validto", "iscurrent"],
+     "cols": ["locationsk", "locationid", "borough", "zone", "servicezone", "versionno", "validfrom", "validto", "iscurrent", "isonmap"],
      "expected_count": None},
     {"name": "DimVendor", "table": "dds.dimvendor", "sk": "vendorsk", "natural": ["vendorid"],
      "cols": ["vendorsk", "vendorid", "vendorname"], "expected_count": None},
@@ -609,21 +609,38 @@ def deep_dimension(r: Reporter, conn: Any, smoke: dict[str, bool], large: bool) 
         def snapshot_match() -> tuple[str, Any]:
             snap, dim = q(conn, """
                 select (select count(*) from snapshots.snap_taxi_zone_lookup),
-                       (select count(*) from dds.dimlocation where locationsk <> -1)
+                       (select count(*) from dds.dimlocation where locationsk > 0)
             """)[0]
-            return ("PASS" if snap == dim else "FAIL"), f"snapshot={snap}; dimlocation(trừ Unknown)={dim}"
+            return ("PASS" if snap == dim else "FAIL"), f"snapshot={snap}; dimlocation(trừ dòng đặc biệt -1, -2, -3)={dim}"
         timed(r, "DIM-SCD-02", "DimLocation có đủ mọi phiên bản của snapshot", layer,
-              "Số dòng snapshot = số dòng DimLocation (trừ Unknown)", snapshot_match)
+              "Số dòng snapshot = số dòng DimLocation (trừ dòng đặc biệt -1, -2, -3)", snapshot_match)
 
+    # #30: tách Unknown thành -1 Unknown (khóa mồ côi), -2 Missing code (mã NULL), Unmapped code (mã lạ),
+    # đặt tên vendor theo từ điển TLC 2025, payment 0 = Flex Fare, khu vực 264/265 ngoài bản đồ.
     def labels() -> tuple[str, Any]:
-        v, p, rc = q(conn, """
-            select (select count(*) from dds.dimvendor where vendorid not in (1, 2, -1) and vendorname <> 'Unknown'),
-                   (select count(*) from dds.dimpaymenttype where paymenttypeid = 0 and paymenttypename <> 'Unknown'),
-                   (select count(*) from dds.dimratecode where ratecodeid = 99 and ratecodename <> 'Unknown')
+        v, p, rc, special, onmap = q(conn, """
+            select (select count(*) from dds.dimvendor where vendorname <> case vendorid
+                        when -1 then 'Unknown' when -2 then 'Missing code'
+                        when 1 then 'Creative Mobile Technologies' when 2 then 'Curb Mobility'
+                        when 6 then 'Myle Technologies' when 7 then 'Helix' else 'Unmapped code' end),
+                   (select count(*) from dds.dimpaymenttype where (paymenttypeid = 0 and paymenttypename <> 'Flex Fare')
+                        or (paymenttypeid not between -2 and 6 and paymenttypename <> 'Unmapped code')),
+                   (select count(*) from dds.dimratecode where (ratecodeid = 99 and ratecodename <> 'Unknown')
+                        or (ratecodeid not between -2 and 6 and ratecodeid <> 99 and ratecodename <> 'Unmapped code')),
+                   (select count(*) from (
+                        select vendorsk as sk, vendorname as n from dds.dimvendor
+                        union all select paymenttypesk, paymenttypename from dds.dimpaymenttype
+                        union all select ratecodesk, ratecodename from dds.dimratecode
+                        union all select locationsk, borough from dds.dimlocation)
+                    where sk = -2 and n <> 'Missing code'),
+                   (select count(*) from dds.dimlocation where isonmap <> (locationid between 1 and 263))
         """)[0]
-        return ("PASS" if v == p == rc == 0 else "FAIL"), f"vendor_sai={v}; payment_sai={p}; ratecode_sai={rc}"
-    timed(r, "DIM-MAP-02", "Chuẩn hóa nhãn Unknown", layer,
-          "Vendor ngoài 1/2, payment 0, ratecode 99 mang nhãn Unknown", labels)
+        good = v == p == rc == special == onmap == 0
+        return ("PASS" if good else "FAIL"), (f"vendor_sai={v}; payment_sai={p}; ratecode_sai={rc}; "
+                                              f"missing_code_sai={special}; isonmap_sai={onmap}")
+    timed(r, "DIM-MAP-02", "Nhãn tách Unknown (#30)", layer,
+          "Vendor theo từ điển TLC 2025, payment 0 = Flex Fare, ratecode 99 = Unknown, -2 = Missing code, "
+          "mã lạ = Unmapped code, isonmap chỉ đúng với 1-263", labels)
 
     if not large:
         r.add("DIM-MAP-01", "Mọi mã trong staging có trong Dimension", layer, "NOT RUN",
@@ -635,12 +652,13 @@ def deep_dimension(r: Reporter, conn: Any, smoke: dict[str, bool], large: bool) 
             select
               (select count(distinct s.location_id) from stage.stg_taxi_zone_lookup s
                  where not exists (select 1 from dds.dimlocation d where d.locationid = s.location_id and d.iscurrent)),
-              (select count(distinct vendor_id) from stage.stg_yellow_taxi_trips s where vendor_id is not null
+              -- #30: mã nguồn âm được gán -3 Unmapped code ở Fact, không có dòng riêng trong Dimension.
+              (select count(distinct vendor_id) from stage.stg_yellow_taxi_trips s where vendor_id >= 0
                  and not exists (select 1 from dds.dimvendor d where d.vendorid = s.vendor_id)),
-              (select count(distinct payment_type) from stage.stg_yellow_taxi_trips s where payment_type is not null
+              (select count(distinct payment_type) from stage.stg_yellow_taxi_trips s where payment_type >= 0
                  and not exists (select 1 from dds.dimpaymenttype d where d.paymenttypeid = s.payment_type)),
-              (select count(distinct coalesce(ratecode_id, 99)) from stage.stg_yellow_taxi_trips s
-                 where not exists (select 1 from dds.dimratecode d where d.ratecodeid = coalesce(s.ratecode_id, 99)))
+              (select count(distinct ratecode_id) from stage.stg_yellow_taxi_trips s where ratecode_id >= 0
+                 and not exists (select 1 from dds.dimratecode d where d.ratecodeid = s.ratecode_id))
         """)[0]
         names = ["location", "vendor", "payment", "ratecode"]
         detail = "; ".join(f"{n}_thiếu={m}" for n, m in zip(names, misses))

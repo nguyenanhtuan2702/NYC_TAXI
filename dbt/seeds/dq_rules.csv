@@ -1,5 +1,5 @@
 rule_id,rule_name,flag_column,rule_type,threshold_value,threshold_unit,description
-DQ01,Vendor ngoài từ điển,is_vendor_unknown,FLAG_ONLY,,,"vendor_id NULL hoặc khác 1, 2; DimVendor gán Unknown"
+DQ01,Vendor ngoài từ điển,is_vendor_unknown,FLAG_ONLY,,,"vendor_id NULL hoặc ngoài 1, 2, 6, 7 (từ điển TLC 2025); DimVendor gán Missing code (NULL) hoặc Unmapped code"
 DQ02,Giờ đón ngoài kỳ phân tích,is_pickup_out_of_period,EXCLUDE_FROM_FACT,,,"Giờ đón trước 2024-01-01 hoặc từ 2026-01-01 (kỳ phân tích: việc #32)"
 DQ03,Giờ đón khác tháng của file,is_pickup_outside_source_month,FLAG_ONLY,,,Tháng của giờ đón khác tháng trong tên file nguồn
 DQ04,Giờ trả trước giờ đón,is_dropoff_before_pickup,EXCLUDE_FROM_FACT,,,Thời lượng âm
@@ -11,5 +11,5 @@ DQ09,Vận tốc vượt ngưỡng,is_speed_over_100mph,EXCLUDE_FROM_AVG,100,mph
 DQ10,Tiền âm,is_negative_amount,EXCLUDE_FROM_FACT,,,fare_amount hoặc total_amount âm (hoàn tiền / điều chỉnh)
 DQ11,Thiếu phụ phí,is_surcharge_missing,FLAG_ONLY,,,"congestion_surcharge NULL (Flex Fare): không kiểm tra được tổng tiền"
 DQ12,Tổng tiền không khớp,is_total_mismatch,FLAG_ONLY,0.01,USD,Chênh lệch tổng tiền so với mọi cách cộng hợp lệ lớn hơn ngưỡng
-DQ13,Khu vực không xác định,is_location_unknown,FLAG_ONLY,,,"Mã đón/trả là 264, 265 hoặc ngoài 1-263"
+DQ13,Khu vực không xác định,is_location_unknown,FLAG_ONLY,,,"Mã đón hoặc mã trả (xét độc lập) là NULL, 264, 265 hoặc ngoài 1-263 (không có hình trên bản đồ)"
 DQ14,Flex Fare,is_flex_fare,FLAG_ONLY,,,payment_type = 0

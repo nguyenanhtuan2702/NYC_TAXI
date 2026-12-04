@@ -108,10 +108,10 @@ Giữ **mọi cột** của `raw.yellow_tripdata` (`store_and_fwd_flag` được
 |---|---:|---|---|---|
 | `dimdate` | 763 | `datesk` INTEGER = `YYYYMMDD` | `fulldate` DATE | `day`, `dayofweek` (ISO: 1 = thứ Hai … 7 = Chủ nhật), `dayname`, `weekofyear`, `month`, `monthname`, `quarter`, `year` |
 | `dimtime` | 1.441 | `timesk` INTEGER = `hour × 100 + minute` | (`hour`, `minute`) | `timeofday` (Morning 5–12h, Afternoon 12–17h, Evening 17–21h, Night), `timeslot` (`HH:00 - HH+1:00`) |
-| `dimlocation` | 266 | `locationsk` BIGINT = `locationid × 100 + versionno` | (`locationid`, `versionno`) | `borough`, `zone`, `servicezone`, `versionno`, `validfrom`, `validto`, `iscurrent` (SCD Type 2) |
-| `dimvendor` | 5 | `vendorsk` = `vendorid` | `vendorid` | `vendorname` ⏳ |
-| `dimpaymenttype` | 7 | `paymenttypesk` = `paymenttypeid` | `paymenttypeid` | `paymenttypename` |
-| `dimratecode` | 8 | `ratecodesk` = `ratecodeid` | `ratecodeid` | `ratecodename` |
+| `dimlocation` | 268 | `locationsk` BIGINT = `locationid × 100 + versionno` | (`locationid`, `versionno`) | `borough`, `zone`, `servicezone`, `versionno`, `validfrom`, `validto`, `iscurrent` (SCD Type 2), `isonmap` (có hình trên bản đồ, chỉ 1–263) |
+| `dimvendor` | 7 | `vendorsk` = `vendorid` | `vendorid` | `vendorname` |
+| `dimpaymenttype` | 9 | `paymenttypesk` = `paymenttypeid` | `paymenttypeid` | `paymenttypename` |
+| `dimratecode` | 10 | `ratecodesk` = `ratecodeid` | `ratecodeid` | `ratecodename` |
 | `dimpassengergroup` | 5 | `passengergroupsk` | `passengergroupcode` | `passengergroupname`, `minpassengers`, `maxpassengers` |
 | `dimdistancegroup` | 4 | `distancegroupsk` | `distancegroupcode` | `distancegroupname`, `mindistance`, `maxdistance` DECIMAL(10,4) |
 
@@ -120,10 +120,10 @@ Giữ **mọi cột** của `raw.yellow_tripdata` (`store_and_fwd_flag` được
 | Bảng | Giá trị |
 |---|---|
 | `dimdate` | Mỗi ngày từ 2024-01-01 đến 2026-01-31 (thêm tháng 01/2026 cho chuyến trả khách sang năm mới) + Unknown |
-| `dimlocation` | 265 khu vực × 1 phiên bản + Unknown. Phiên bản đầu có `validfrom = 1900-01-01`, phiên bản hiện hành có `validto = 9999-12-31`; khoảng hiệu lực nửa mở `[validfrom, validto)` |
-| `dimvendor` ⏳ | 1 Creative Mobile Technologies · 2 VeriFone Inc. · 6, 7 Unknown · −1 Unknown. (#30 sẽ đổi tên mã 2 thành Curb Mobility và đặt tên cho mã 6, 7) |
-| `dimpaymenttype` | 0 Unknown (Flex Fare) ⏳ · 1 Credit card · 2 Cash · 3 No charge · 4 Dispute · 5 Unknown · −1 Unknown |
-| `dimratecode` | 1 Standard rate · 2 JFK · 3 Newark · 4 Nassau or Westchester · 5 Negotiated fare · 6 Group ride · 99 Unknown (gồm cả NULL) · −1 Unknown |
+| `dimlocation` | 265 khu vực × 1 phiên bản + −1 Unknown (khóa mồ côi) + −2 Missing code (mã NULL) + −3 Unmapped code (mã không có trong lookup hoặc mã nguồn âm). 264, 265 có `isonmap = false`. Phiên bản đầu có `validfrom = 1900-01-01`, phiên bản hiện hành có `validto = 9999-12-31`; khoảng hiệu lực nửa mở `[validfrom, validto)` |
+| `dimvendor` | 1 Creative Mobile Technologies · 2 Curb Mobility · 6 Myle Technologies · 7 Helix (từ điển TLC 2025, #30) · mã lạ không âm Unmapped code · −3 Unmapped code (mã nguồn âm) · −2 Missing code (NULL) · −1 Unknown |
+| `dimpaymenttype` | 0 Flex Fare · 1 Credit card · 2 Cash · 3 No charge · 4 Dispute · 5 Unknown (theo TLC) · mã lạ không âm Unmapped code · −3 Unmapped code (mã nguồn âm) · −2 Missing code (NULL) · −1 Unknown |
+| `dimratecode` | 1 Standard rate · 2 JFK · 3 Newark · 4 Nassau or Westchester · 5 Negotiated fare · 6 Group ride · 99 Unknown (theo TLC) · mã lạ không âm Unmapped code · −3 Unmapped code (mã nguồn âm) · −2 Missing code (NULL, 13.525.377 chuyến Flex Fare; trước #30 gộp vào 99) · −1 Unknown |
 | `dimpassengergroup` | NONE (0 khách hoặc NULL) · SINGLE (1) · SMALL (2–4) · LARGE (5+) · UNK |
 | `dimdistancegroup` | SHORT (< 2 dặm) · MEDIUM (2–5 dặm) · LONG (> 5 dặm) · UNK |
 
@@ -295,7 +295,7 @@ Nguồn: `dbt/seeds/dq_rules.csv`, được `dbt build` nạp vào bảng `dq.dq
 
 | Rule | Tên | Cờ | Xử lý | Ngưỡng | Vi phạm | Còn trong Fact | Không vào Fact |
 |---|---|---|---|---|---:|---:|---:|
-| DQ01 | Vendor ngoài từ điển | `is_vendor_unknown` | FLAG_ONLY | | 562.182 | 24.822 | 537.360 |
+| DQ01 | Vendor ngoài từ điển | `is_vendor_unknown` | FLAG_ONLY | | 0 | 0 | 0 |
 | DQ02 | Giờ đón ngoài kỳ phân tích | `is_pickup_out_of_period` | EXCLUDE_FROM_FACT | | 59 | 0 | 59 |
 | DQ03 | Giờ đón khác tháng của file | `is_pickup_outside_source_month` | FLAG_ONLY | | 634 | 570 | 64 |
 | DQ04 | Giờ trả trước giờ đón | `is_dropoff_before_pickup` | EXCLUDE_FROM_FACT | | 3.810 | 0 | 3.810 |
@@ -310,7 +310,7 @@ Nguồn: `dbt/seeds/dq_rules.csv`, được `dbt build` nạp vào bảng `dq.dq
 | DQ13 | Khu vực không xác định | `is_location_unknown` | FLAG_ONLY | | 797.317 | 752.779 | 44.538 |
 | DQ14 | Flex Fare | `is_flex_fare` | FLAG_ONLY | | 15.703.126 | 13.525.377 | 2.177.749 |
 
-Một dòng có thể vi phạm nhiều Rule. Cột "Không vào Fact" của Rule `FLAG_ONLY`/`EXCLUDE_FROM_AVG` là số dòng bị loại vì vi phạm **Rule khác** thuộc loại `EXCLUDE_FROM_FACT` (vd DQ01: hầu hết chuyến của vendor 7 có tiền âm).
+Một dòng có thể vi phạm nhiều Rule. Cột "Không vào Fact" của Rule `FLAG_ONLY`/`EXCLUDE_FROM_AVG` là số dòng bị loại vì vi phạm **Rule khác** thuộc loại `EXCLUDE_FROM_FACT` (vd DQ13: 44.538 dòng khu vực không xác định bị loại vì vi phạm Rule khác). Trước #30, DQ01 tính cả vendor 6, 7 (562.182 dòng; hầu hết chuyến vendor 7 có tiền âm nên không vào Fact); nay 6, 7 thuộc từ điển TLC 2025 nên DQ01 = 0.
 
 **Kiểm soát danh mục Rule** (dbt test): mỗi cờ có đúng một Rule (`assert_dq_rules_match_flags`); Rule có ngưỡng phải có giá trị dương (`assert_dq_rules_thresholds_present`); ngưỡng vận tốc khớp giữa staging và mart (`assert_speed_rule_consistent_across_layers`); đổi ngưỡng thì cờ đổi theo (unit test `ut_stg_rule_thresholds_*`).
 

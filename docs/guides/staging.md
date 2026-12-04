@@ -27,7 +27,7 @@ Giữ mọi cột của `raw.yellow_tripdata` (`store_and_fwd_flag` được `up
 
 | Cờ | Điều kiện | Số dòng (24 tháng) |
 |---|---|---:|
-| `is_vendor_unknown` | `vendor_id` NULL hoặc khác 1, 2 | 562.182 (0,63%) |
+| `is_vendor_unknown` | `vendor_id` NULL hoặc ngoài 1, 2, 6, 7 (từ điển TLC 2025, #30) | 0 (trước #30: 562.182 dòng của vendor 6, 7) |
 | `is_pickup_out_of_period` | giờ đón trước 2024-01-01 hoặc từ 2026-01-01 | 59 |
 | `is_pickup_outside_source_month` | tháng của giờ đón khác tháng của file | 634 |
 | `is_dropoff_before_pickup` | giờ trả sớm hơn giờ đón | 3.810 |
@@ -39,7 +39,7 @@ Giữ mọi cột của `raw.yellow_tripdata` (`store_and_fwd_flag` được `up
 | `is_negative_amount` | `fare_amount` hoặc `total_amount` âm | 3.587.479 (3,99%) |
 | `is_surcharge_missing` | `congestion_surcharge` NULL (Flex Fare): không kiểm tra được tổng tiền | 15.703.126 (17,47%) |
 | `is_total_mismatch` | tổng tiền không khớp (xem bên dưới) | 384.360 (0,43%) |
-| `is_location_unknown` | mã đón/trả là 264, 265 hoặc ngoài 1–265 | 797.317 (0,89%) |
+| `is_location_unknown` | mã đón **hoặc** mã trả (xét độc lập, #30) là NULL, 264, 265 hoặc ngoài 1–263 | 797.317 (0,89%) |
 | `is_flex_fare` | `payment_type = 0` | 15.703.126 (17,47%) |
 | **`is_valid_for_fact`** | điều kiện giữ dòng trong Fact: trả sau đón, đón trong 2024–2025, `fare`, `total`, `distance` không âm | **85.745.246 (95,39%)** |
 

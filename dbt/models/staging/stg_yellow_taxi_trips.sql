@@ -50,7 +50,8 @@ typed as (
 select
     *,
     -- Cờ chất lượng. coalesce(..., false): cờ luôn là true/false, không NULL.
-    coalesce(vendor_id is null or vendor_id not in (1, 2), false)
+    -- DQ01: mã ngoài từ điển TLC 2025 (1, 2, 6, 7; #30) hoặc NULL.
+    coalesce(vendor_id is null or vendor_id not in (1, 2, 6, 7), false)
                                                             as is_vendor_unknown,
     coalesce(tpep_pickup_datetime < '2024-01-01'
              or tpep_pickup_datetime >= '2026-01-01', false) as is_pickup_out_of_period,
@@ -93,9 +94,10 @@ select
                                      - congestion_surcharge
                                      - coalesce(cbd_congestion_fee, 0))) > {{ dq_threshold('DQ12') }}, false)
                                                             as is_total_mismatch,
-    -- 264 'Unknown', 265 'Outside of NYC', hoặc mã ngoài danh mục 1-265
-    coalesce(pu_location_id not between 1 and 263
-             or do_location_id not between 1 and 263, false) as is_location_unknown,
+    -- DQ13: 264 'Unknown', 265 'Outside of NYC', mã ngoài danh mục 1-265 hoặc NULL.
+    -- Xét PU và DO độc lập (#30): trước đây PU NULL + DO hợp lệ cho NULL OR false = NULL -> false.
+    coalesce(pu_location_id not between 1 and 263, true)
+        or coalesce(do_location_id not between 1 and 263, true) as is_location_unknown,
     coalesce(payment_type = 0, false)                       as is_flex_fare,
 
     -- Điều kiện giữ dòng trong Fact (giống điều kiện WHERE hiện tại của fact_taxi_trips).

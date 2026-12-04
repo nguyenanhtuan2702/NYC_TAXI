@@ -64,3 +64,14 @@ CREATE TABLE IF NOT EXISTS control.source_file_meta (
     batch_id           BIGINT,      -- lần nạp ứng với phiên bản này (NULL nếu chỉ ghi mốc ban đầu)
     recorded_at        TIMESTAMP NOT NULL DEFAULT current_timestamp
 );
+
+-- #24: bằng chứng phiên bản và kết quả kiểm tra nguồn gần nhất. ADD COLUMN IF NOT EXISTS để nâng cấp
+-- được database đã có bảng (CREATE TABLE IF NOT EXISTS ở trên không thêm cột vào bảng cũ).
+--   evidence          : DOWNLOAD (header của chính lượt tải) | LOCAL_FILE (nạp từ file có sẵn, chỉ biết
+--                       kích thước) | HEAD_SIZE_MATCH (mốc ban đầu: kích thước local = Content-Length)
+--   local_size        : kích thước file đã nạp (byte)
+--   last_check_status : CHANGED | UNCHANGED | UNVERIFIED (HEAD lỗi, chưa xác minh được, KHÔNG phải "không đổi")
+ALTER TABLE control.source_file_meta ADD COLUMN IF NOT EXISTS evidence VARCHAR;
+ALTER TABLE control.source_file_meta ADD COLUMN IF NOT EXISTS local_size BIGINT;
+ALTER TABLE control.source_file_meta ADD COLUMN IF NOT EXISTS last_check_status VARCHAR;
+ALTER TABLE control.source_file_meta ADD COLUMN IF NOT EXISTS last_checked_at TIMESTAMP;

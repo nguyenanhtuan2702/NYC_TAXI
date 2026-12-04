@@ -31,6 +31,9 @@ def export_zone_lookup(df, **kwargs):
             loaded = con.execute(
                 f'INSERT INTO {TABLE} ({", ".join(COLUMNS)}) SELECT {", ".join(COLUMNS)} FROM zone_df'
             ).fetchone()[0]
+            # #18: log SUCCESS cùng transaction với dữ liệu: cùng commit hoặc cùng rollback.
+            write_log(con, PIPELINE_NAME, batch_id, file_name, started, rows_read, loaded,
+                      status, err, started)
             con.commit()
         except Exception as e:
             status, err, loaded = 'FAILED', str(e)[:2000], 0
@@ -41,8 +44,10 @@ def export_zone_lookup(df, **kwargs):
         finally:
             con.unregister('zone_df')
 
-        write_log(con, PIPELINE_NAME, batch_id, file_name, started, rows_read, loaded,
-                  status, err, started)
+        if status == 'FAILED':
+            # FAILED ghi sau rollback, trong transaction riêng.
+            write_log(con, PIPELINE_NAME, batch_id, file_name, started, rows_read, loaded,
+                      status, err, started)
         print(f'[{status}] {file_name} | đọc {rows_read:,} | nạp {loaded:,} | batch {batch_id} | {err or ""}')
         if status == 'FAILED':
             raise RuntimeError(err)
