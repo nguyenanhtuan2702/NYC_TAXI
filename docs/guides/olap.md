@@ -7,9 +7,9 @@ Các bảng tổng hợp từ `dds.facttaxitrip` cho Power BI, xây bằng dbt (
 | Mart | Grain (một dòng là) | Số dòng (24 tháng) | Câu hỏi |
 |---|---|---:|---|
 | `mart_trips_daily` (basic) | ngày đón × khu vực đón × hãng xe × hình thức thanh toán × mã giá | 1.411.379 | A1, A2 (ngày/tháng/năm), A3, A6, A8, B2, B3 |
-| `mart_hourly_activity` (basic) | vai trò (`pickup`/`dropoff`) × ngày × giờ × quận | 242.110 | A4, A2 (mức giờ), 5b |
+| `mart_hourly_activity` (basic) | vai trò (`pickup`/`dropoff`) × ngày × giờ × khu vực (zone) × hãng xe | ~8,86 triệu | A4, A2 (mức giờ, theo zone × hãng), 5b |
 | `mart_routes_monthly` (basic) | tháng × khu vực đón × khu vực trả | 823.930 | A7, B5 |
-| `mart_trip_profile` (basic) | tháng × nhóm hành khách × mã giá × nhóm cự ly × thanh toán | 5.264 | A5, B1, B3 |
+| `mart_trip_profile` (basic) | tháng × quận đón × nhóm hành khách × mã giá × nhóm cự ly × thanh toán | ~20.000 | A5, B1, B3 |
 | `mart_monthly_kpi` (advanced) | tháng đón | 24 | B2, B3, B4 |
 
 Mart dùng thuộc tính Dimension **tại thời điểm chuyến đi** (DimLocation là SCD2, nối theo SK), và giữ cả SK để nối lại Dimension trong Power BI khi cần.
@@ -19,10 +19,10 @@ Mart dùng thuộc tính Dimension **tại thời điểm chuyến đi** (DimLoc
 | Câu | Mart | Gợi ý |
 |---|---|---|
 | A1 Chuyến, hành khách theo ngày → tháng → năm | `mart_trips_daily` | `sum(total_trips)`, `sum(total_passengers)` theo `fulldate`/`month`/`year` |
-| A2 Doanh thu quận/zone × hãng × thời điểm | `mart_trips_daily`; giờ: `mart_hourly_activity` (`pickup`) | `sum(total_revenue)` theo `borough`/`zone`, `vendorname` |
+| A2 Doanh thu quận/zone × hãng × thời điểm | `mart_trips_daily`; giờ: `mart_hourly_activity` (`pickup`) | `sum(total_revenue)` theo `borough`/`zone`, `vendorname`; mart giờ có thêm `hour`, `timeslot`, `fulldate` |
 | A3 Chuyến theo thanh toán × quận × tháng | `mart_trips_daily` | `paymenttypename`, `borough`, `month` |
 | A4 Đón/trả theo giờ, thứ, tháng | `mart_hourly_activity` | lọc `activity_role`; `hour`/`timeslot`, `dayname`, `month` |
-| A5 Nhóm khách × mã giá × nhóm cự ly | `mart_trip_profile` | `passengergroupname`, `ratecodename`, `distancegroupname` |
+| A5 Nhóm khách × mã giá × nhóm cự ly | `mart_trip_profile` | `passengergroupname`, `ratecodename`, `distancegroupname`; lọc quận đón bằng `pickup_borough` |
 | A6 Dashboard theo quận | `mart_trips_daily` | chuyến, hành khách, doanh thu, doanh thu/chuyến |
 | A7 Top N tuyến | `mart_routes_monthly` | `sum(total_trips)` theo (`pickup_zone`, `dropoff_zone`), sắp giảm dần |
 | A8 Tổng doanh thu | `mart_trips_daily` hoặc `mart_monthly_kpi` | `sum(total_revenue)` |
@@ -57,12 +57,15 @@ AvgPassengersPerTrip= sum(total_passengers) / sum(valid_passenger_trips)
 AvgDistancePerTrip  = sum(total_distance) / sum(valid_distance_trips)
 AvgTripDuration     = sum(total_duration_minutes) / sum(valid_duration_trips)
 AvgSpeed (từng chuyến, modeling.pdf trang 4) = sum(sum_trip_speed) / sum(valid_speed_trips)
+OverallSpeed (B1, chỉ mart_trip_profile)     = sum(valid_speed_distance) / sum(valid_speed_hours)
 AvgTipRate (tổng thể, câu B1)                = sum(credit_tip_amount) / sum(credit_fare_amount)
 ```
 
 `mart_monthly_kpi` tính sẵn các trung bình trên ở mức tháng (`avg_*`) và tăng trưởng: `prev_month_*`, `trip_growth_mom`, `revenue_growth_mom`, `same_month_ly_*`, `trip_growth_yoy`, `revenue_growth_yoy`. Tháng trước và cùng kỳ năm trước tìm bằng phép nối theo ngày đầu tháng; tháng đầu tiên (01/2024) và năm 2024 có giá trị so sánh NULL.
 
-**Lưu ý khi cộng `mart_hourly_activity`:** mỗi chuyến xuất hiện hai lần (một dòng `pickup`, một dòng `dropoff`). Luôn lọc một vai trò trước khi cộng doanh thu.
+**Lưu ý khi cộng `mart_hourly_activity`:** mỗi chuyến xuất hiện hai lần (một dòng `pickup`, một dòng `dropoff`). Luôn lọc một vai trò trước khi cộng doanh thu. Cột khu vực (`locationsk`, `locationid`, `borough`, `zone`) là khu vực đón ở dòng `pickup` và khu vực trả ở dòng `dropoff`; `vendorsk`/`vendorname` là hãng xe của chuyến.
+
+**Cột riêng của `mart_trip_profile`:** `pickup_borough` (quận đón, SCD2 tại thời điểm đón); `valid_speed_distance` (dặm) và `valid_speed_hours` (giờ) là tổng quãng đường, tổng thời lượng của **đúng** tập chuyến có vận tốc hợp lệ (cùng điều kiện `valid_speed_trips`: quãng đường, thời lượng > 0, ≤ 100 mph). Vận tốc tổng thể phải lấy hai cột này, không lấy `total_distance / total_duration_minutes` vì hai tổng đó tính trên mọi chuyến, tử và mẫu khác tập. Test `tests/olap/assert_trip_profile_speed_valid.sql` kiểm tra vận tốc tổng thể mỗi nhóm nằm trong (0, 100] mph.
 
 ## Chạy và kiểm thử
 
