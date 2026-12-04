@@ -16,6 +16,8 @@ docs/test_plans_and_logs/runs/*
 !docs/test_plans_and_logs/runs/run_20261118T115030Z.*
 # Lượt QA full nghiệm thu 04/12/2026 (53 PASS, 0 FAIL, quét lớn bật)
 !docs/test_plans_and_logs/runs/run_20261204T032404Z.*
+# Lượt QA full sau #5, #33 (56 PASS, 0 FAIL, quét lớn bật)
+!docs/test_plans_and_logs/runs/run_20261204T041510Z.*
 
 # Môi trường
 .env

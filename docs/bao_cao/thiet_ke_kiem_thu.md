@@ -46,7 +46,66 @@ Trạng thái mỗi kiểm tra: `PASS`, `FAIL`, `BLOCKED` (không chạy đượ
 
 ## 2. Bảng test case: Runner QA
 
-<!-- BẢNG RUNNER QA -->
+Danh sách lấy từ log QA full 04/12/2026: **56 kiểm tra**. Cột "Quét lớn" ✔: chỉ chạy với `qa full`.
+
+| Mã | Tầng | Bắt buộc | Quét lớn | Kiểm tra | Kỳ vọng |
+|---|---|:---:|:---:|---|---|
+| `PF-REPO-01` | Preflight | ✔ |  | File cần thiết của repo | DDL, pipeline Mage, project dbt và Zone CSV có trong repo |
+| `PF-ENGINE-01` | Preflight | ✔ |  | Engine kho dữ liệu là DuckDB | docker-compose.yml cấu hình DUCKDB_PATH và không còn service PostgreSQL |
+| `PF-COMPOSE-01` | Preflight |  |  | docker compose config hợp lệ | docker compose config --quiet thành công |
+| `PF-DB-DRIVER` | Preflight | ✔ |  | Thư viện duckdb | duckdb 1.5.x (cùng phiên bản với Mage và dbt) |
+| `PF-DB-CONNECT` | Preflight | ✔ |  | Mở file DuckDB | Mở được ở chế độ read_only |
+| `PF-DB-READONLY` | Preflight | ✔ |  | Kết nối chỉ đọc | Lệnh ghi bị từ chối |
+| `SM-raw.yellow_tripdata` | Smoke raw | ✔ |  | raw.yellow_tripdata tồn tại và có dữ liệu | Đọc được, số dòng > 0 |
+| `SM-raw.taxi_zone_lookup` | Smoke raw | ✔ |  | raw.taxi_zone_lookup tồn tại và có dữ liệu | Đọc được, số dòng > 0 |
+| `SM-control.etl_control` | Smoke raw | ✔ |  | control.etl_control tồn tại và có dữ liệu | Đọc được, số dòng > 0 |
+| `SM-stage.stg_yellow_taxi_trips` | Smoke stage | ✔ |  | stage.stg_yellow_taxi_trips tồn tại và có dữ liệu | Đọc được, số dòng > 0 |
+| `SM-stage.stg_taxi_zone_lookup` | Smoke stage | ✔ |  | stage.stg_taxi_zone_lookup tồn tại và có dữ liệu | Đọc được, số dòng > 0 |
+| `SM-snapshots.snap_taxi_zone_lookup` | Smoke snapshot | ✔ |  | snapshots.snap_taxi_zone_lookup tồn tại và có dữ liệu | Đọc được, số dòng > 0 |
+| `SM-dds.facttaxitrip` | Smoke fact | ✔ |  | dds.facttaxitrip tồn tại và có dữ liệu | Đọc được, số dòng > 0 |
+| `SM-olap.mart_trips_daily` | Smoke olap | ✔ |  | olap.mart_trips_daily tồn tại và có dữ liệu | Đọc được, số dòng > 0 |
+| `SM-olap.mart_hourly_activity` | Smoke olap | ✔ |  | olap.mart_hourly_activity tồn tại và có dữ liệu | Đọc được, số dòng > 0 |
+| `SM-olap.mart_routes_monthly` | Smoke olap | ✔ |  | olap.mart_routes_monthly tồn tại và có dữ liệu | Đọc được, số dòng > 0 |
+| `SM-olap.mart_trip_profile` | Smoke olap | ✔ |  | olap.mart_trip_profile tồn tại và có dữ liệu | Đọc được, số dòng > 0 |
+| `SM-olap.mart_monthly_kpi` | Smoke olap | ✔ |  | olap.mart_monthly_kpi tồn tại và có dữ liệu | Đọc được, số dòng > 0 |
+| `SM-DimDate` | Smoke dimension | ✔ |  | DimDate đủ cột và có đúng một dòng Unknown (-1) | Đủ cột; một dòng SK = -1 |
+| `SM-DimTime` | Smoke dimension | ✔ |  | DimTime đủ cột và có đúng một dòng Unknown (-1) | Đủ cột; một dòng SK = -1 |
+| `SM-DimLocation` | Smoke dimension | ✔ |  | DimLocation đủ cột và có đúng một dòng Unknown (-1) | Đủ cột; một dòng SK = -1 |
+| `SM-DimVendor` | Smoke dimension | ✔ |  | DimVendor đủ cột và có đúng một dòng Unknown (-1) | Đủ cột; một dòng SK = -1 |
+| `SM-DimPaymentType` | Smoke dimension | ✔ |  | DimPaymentType đủ cột và có đúng một dòng Unknown (-1) | Đủ cột; một dòng SK = -1 |
+| `SM-DimRateCode` | Smoke dimension | ✔ |  | DimRateCode đủ cột và có đúng một dòng Unknown (-1) | Đủ cột; một dòng SK = -1 |
+| `SM-DimPassengerGroup` | Smoke dimension | ✔ |  | DimPassengerGroup đủ cột và có đúng một dòng Unknown (-1) | Đủ cột; một dòng SK = -1 |
+| `SM-DimDistanceGroup` | Smoke dimension | ✔ |  | DimDistanceGroup đủ cột và có đúng một dòng Unknown (-1) | Đủ cột; một dòng SK = -1 |
+| `RAW-SCH-01` | Deep raw | ✔ |  | Hợp đồng schema raw.yellow_tripdata | Cột và kiểu khớp sql/ddl/02_create_raw.sql |
+| `RAW-SCH-02` | Deep raw | ✔ |  | Hợp đồng schema raw.taxi_zone_lookup | Cột và kiểu khớp sql/ddl/02_create_raw.sql |
+| `RAW-CMP-01` | Deep raw | ✔ |  | Cột kiểm toán NOT NULL theo schema | source_file_name, load_datetime NOT NULL ở cả hai bảng raw |
+| `RAW-REC-01` | Deep raw | ✔ |  | Nhật ký nạp thành công tự khớp | Lượt SUCCESS có rows_read = rows_loaded, rows_rejected = 0 |
+| `RAW-REC-02` | Deep raw | ✔ |  | Lượt nạp gần nhất của mỗi file đều SUCCESS | Không file nào có lượt nạp cuối cùng FAILED |
+| `RAW-REC-03` | Deep raw | ✔ |  | Số dòng raw theo file = lượt nạp SUCCESS gần nhất | Mỗi file: count(*) trong raw = rows_loaded của lượt nạp cuối |
+| `RAW-DUP-01` | Deep raw | ✔ |  | source_row_number liên tục 1..N trong mỗi file | Không nạp trùng, không mất dòng (min = 1, max = N, tổng = N(N+1)/2, tổng bình phương = N(N+1)(2N+1)/6) |
+| `RAW-DUP-02 (mới)` | Deep raw | ✔ | ✔ | source_row_number không trùng trong mỗi file (đếm distinct) | Mỗi file: count(distinct source_row_number) = count(*) (chặn chắc chắn dòng trùng bù dòng mất) |
+| `STG-REC-01` | Deep stage | ✔ |  | Staging giữ đủ dòng của raw | count(stage) = count(raw) |
+| `STG-KEY-01` | Deep stage | ✔ |  | location_id của Zone Lookup duy nhất, không NULL | 0 trùng, 0 NULL |
+| `STG-VAL-01` | Deep stage | ✔ | ✔ | Thống kê cờ chất lượng staging (cờ không NULL) | Mọi cờ is_* là true/false; ghi nhận số dòng từng cờ |
+| `DIM-SCH-DimDate` | Deep dimension | ✔ |  | DimDate: SK, khóa tự nhiên, số dòng | SK và (fulldate) không NULL, không trùng; 763 dòng |
+| `DIM-SCH-DimTime` | Deep dimension | ✔ |  | DimTime: SK, khóa tự nhiên, số dòng | SK và (hour, minute) không NULL, không trùng; 1441 dòng |
+| `DIM-SCH-DimLocation` | Deep dimension | ✔ |  | DimLocation: SK, khóa tự nhiên, số dòng | SK và (locationid, versionno) không NULL, không trùng |
+| `DIM-SCH-DimVendor` | Deep dimension | ✔ |  | DimVendor: SK, khóa tự nhiên, số dòng | SK và (vendorid) không NULL, không trùng |
+| `DIM-SCH-DimPaymentType` | Deep dimension | ✔ |  | DimPaymentType: SK, khóa tự nhiên, số dòng | SK và (paymenttypeid) không NULL, không trùng |
+| `DIM-SCH-DimRateCode` | Deep dimension | ✔ |  | DimRateCode: SK, khóa tự nhiên, số dòng | SK và (ratecodeid) không NULL, không trùng |
+| `DIM-SCH-DimPassengerGroup` | Deep dimension | ✔ |  | DimPassengerGroup: SK, khóa tự nhiên, số dòng | SK và (passengergroupcode) không NULL, không trùng; 5 dòng |
+| `DIM-SCH-DimDistanceGroup` | Deep dimension | ✔ |  | DimDistanceGroup: SK, khóa tự nhiên, số dòng | SK và (distancegroupcode) không NULL, không trùng; 4 dòng |
+| `DIM-SCD-01` | Deep dimension | ✔ |  | DimLocation SCD Type 2 hợp lệ | Mỗi LocationID: đúng 1 bản hiện hành, các bản nối liền, bản đầu từ 1900-01-01 |
+| `DIM-SCD-02` | Deep dimension | ✔ |  | DimLocation có đủ mọi phiên bản của snapshot | Số dòng snapshot = số dòng DimLocation (trừ Unknown) |
+| `DIM-MAP-02` | Deep dimension | ✔ |  | Chuẩn hóa nhãn Unknown | Vendor ngoài 1/2, payment 0, ratecode 99 mang nhãn Unknown |
+| `DIM-MAP-01` | Deep dimension | ✔ | ✔ | Mọi mã trong staging có trong Dimension | Location, vendor, payment, ratecode của staging đều có dòng Dimension |
+| `FACT-KEY-01` | Deep fact | ✔ |  | Fact không có khóa Unknown (-1) | 0 dòng -1 ở cả 11 khóa (sau khi thêm nhóm NONE và mở rộng DimDate) |
+| `FACT-VAL-01` | Deep fact | ✔ |  | Measure của Fact tuân thủ quy tắc is_valid_for_fact | TotalTrips = 1; trả sau đón; đón trong 2024–2025; tiền, quãng đường không âm |
+| `FACT-REC-01` | Deep fact | ✔ | ✔ | Fact theo file khớp staging is_valid_for_fact | Mỗi file: số dòng, tổng và tổng bình phương sourcerownumber bằng staging |
+| `FACT-DUP-01 (mới)` | Deep fact | ✔ | ✔ | Fact không trùng (file, sourcerownumber) | count(distinct (sourcefilename, sourcerownumber)) = count(*) |
+| `FACT-REF-01` | Deep fact | ✔ | ✔ | Mọi khóa của Fact có trong Dimension | 0 khóa mồ côi ở cả 11 khóa ngoại |
+| `OLAP-REC-01` | Deep olap | ✔ |  | Tổng của mọi mart khớp Fact | Số chuyến, hành khách bằng nhau; doanh thu lệch < 1 USD |
+| `OLAP-KPI-01` | Deep olap | ✔ |  | mart_monthly_kpi: tháng duy nhất, liên tục | Không trùng tháng; mọi tháng (trừ tháng đầu) có số liệu tháng trước |
 
 ## 3. Bảng test case: dbt test
 
@@ -100,4 +159,13 @@ Kiểm tra bộ test có bắt được lỗi thật hay không, bằng cách c�
 
 ## 5. Kết quả chạy
 
-<!-- KẾT QUẢ -->
+Lượt `qa full` ngày 04/12/2026 (log `docs/test_plans_and_logs/runs/run_20261204T041510Z.md`, chạy trên máy host vào kho 24 tháng):
+
+| PASS | FAIL | BLOCKED | NOT RUN | NOT APPLICABLE | Kết quả chung | Mã thoát |
+|---:|---:|---:|---:|---:|---|---:|
+| 56 | 0 | 0 | 0 | 0 | **PASS** | 0 |
+
+- Tổng thời gian các kiểm tra: khoảng 179 giây. Lâu nhất: `FACT-DUP-01` 76 s, `STG-VAL-01` 34 s, `RAW-DUP-02` 32 s, `FACT-REF-01` 10 s.
+- Một số số liệu xác nhận: raw 89.892.322 dòng = staging; Fact 85.745.246 dòng, 0 khóa Unknown, 0 khóa mồ côi, 0 dòng trùng; 5 mart khớp tổng chuyến, hành khách, doanh thu của Fact.
+- So với log 04/12 trước khi sửa (`run_20261204T032404Z`: 53 PASS, 1 NOT APPLICABLE): thêm 2 kiểm tra mới `RAW-DUP-02`, `FACT-DUP-01`; `PF-COMPOSE-01` từ NOT APPLICABLE thành PASS vì lượt này chạy trên máy host chứ không trong container.
+
