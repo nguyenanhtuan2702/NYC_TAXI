@@ -46,7 +46,7 @@ Trạng thái mỗi kiểm tra: `PASS`, `FAIL`, `BLOCKED` (không chạy đượ
 
 ## 2. Bảng test case: Runner QA
 
-Danh sách lấy từ log QA full 04/12/2026: **56 kiểm tra**. Cột "Quét lớn" ✔: chỉ chạy với `qa full`.
+Danh sách lấy từ log QA full 04/12/2026: **57 kiểm tra**. Cột "Quét lớn" ✔: chỉ chạy với `qa full`.
 
 | Mã | Tầng | Bắt buộc | Quét lớn | Kiểm tra | Kỳ vọng |
 |---|---|:---:|:---:|---|---|
@@ -106,10 +106,13 @@ Danh sách lấy từ log QA full 04/12/2026: **56 kiểm tra**. Cột "Quét l�
 | `FACT-REF-01` | Deep fact | ✔ | ✔ | Mọi khóa của Fact có trong Dimension | 0 khóa mồ côi ở cả 11 khóa ngoại |
 | `OLAP-REC-01` | Deep olap | ✔ |  | Tổng của mọi mart khớp Fact | Số chuyến, hành khách bằng nhau; doanh thu lệch < 1 USD |
 | `OLAP-KPI-01` | Deep olap | ✔ |  | mart_monthly_kpi: tháng duy nhất, liên tục | Không trùng tháng; mọi tháng (trừ tháng đầu) có số liệu tháng trước |
+| `OLAP-SCH-01` (mới) | Deep olap | ✔ |  | Mart đủ cột Power BI cần, không có kiểu HUGEINT | Mỗi mart có mọi cột trong MART_CONTRACT (gồm cột mới #6, #7, #12); không cột nào kiểu HUGEINT |
 
 ## 3. Bảng test case: dbt test
 
-`dbt build` gồm **98 nút**: 16 model, 1 snapshot và **81 test** (75 schema test + 6 singular test). Lượt `dbt build` gần nhất (04/12/2026, trước khi sửa `assert_stg_trips_unique_source_row`): 98/98 PASS. Truy vấn của test đã sửa được chạy trực tiếp trên kho: trả 0 dòng (PASS), dưới 1 giây.
+`dbt build` gồm **124 nút**: 17 model, 1 seed, 1 snapshot, **2 unit test** và **103 data test** (93 schema test + 10 singular test). Lượt `dbt build` ngày 04/12/2026 sau bảng Rule: **124/124 PASS**.
+
+Lịch sử: 98 nút ban đầu → 107 nút sau phần mart #6, #7, #12 của Vân (8 `not_null` cho cột mới, singular test `assert_trip_profile_speed_valid`) → 124 nút sau bảng Rule #1, #2, #3, #9, #28, #29 (seed `dq_rules` và 6 schema test của nó, model `dq_rule_violations` và 4 `not_null`, 3 singular test, 2 unit test).
 
 ### 3.1. Schema test theo model
 
@@ -127,11 +130,13 @@ Danh sách lấy từ log QA full 04/12/2026: **56 kiểm tra**. Cột "Quét l�
 | Dimension | `dim_distance_group` | 2 | 2 | | |
 | Fact | `fact_taxi_trips` | | 9 | 7 | |
 | OLAP | `mart_trips_daily` | | 6 | | |
-| OLAP | `mart_hourly_activity` | | 3 | | 1 |
+| OLAP | `mart_hourly_activity` | | 8 | | 1 |
 | OLAP | `mart_routes_monthly` | | 2 | | |
-| OLAP | `mart_trip_profile` | | 3 | | |
+| OLAP | `mart_trip_profile` | | 6 | | |
 | OLAP | `mart_monthly_kpi` | 1 | 1 | | |
-| | **Tổng** | **16** | **49** | **9** | **1** |
+| Rule | seed `dq_rules` | 2 | 3 | | 1 |
+| Rule | `dq_rule_violations` | | 4 | | |
+| | **Tổng** | **18** | **64** | **9** | **2** |
 
 ### 3.2. Singular test
 
@@ -143,6 +148,24 @@ Danh sách lấy từ log QA full 04/12/2026: **56 kiểm tra**. Cột "Quét l�
 | `assert_dim_location_scd2_valid` | Dimension | DimLocation SCD Type 2 hợp lệ | Mỗi LocationID: 1 bản hiện hành, ValidTo = 9999-12-31, các bản nối liền, bản đầu từ 1900-01-01, VersionNo liên tục |
 | `assert_fact_matches_staging` | Fact | Fact giữ đúng các dòng hợp lệ | Số dòng Fact theo file = số dòng staging có `is_valid_for_fact` |
 | `assert_olap_marts_reconcile_fact` | OLAP | Mart không mất, không nhân dòng | Tổng chuyến, hành khách bằng Fact; doanh thu lệch < 1 USD; `mart_hourly_activity` đủ 2 vai trò |
+| `assert_trip_profile_speed_valid` | OLAP | Vận tốc tổng thể B1 (#7) lấy đúng tập chuyến hợp lệ | Nhóm có chuyến hợp lệ: `valid_speed_distance / valid_speed_hours` trong (0, ngưỡng DQ09]; nhóm không có: hai tổng bằng 0 |
+| `assert_dq_rules_thresholds_present` | Rule | Rule có ngưỡng được SQL dùng (DQ06, DQ09, DQ12) có trong seed và có ngưỡng | Không Rule nào thiếu ngưỡng; mọi ngưỡng > 0 |
+| `assert_dq_rules_match_flags` | Rule | Mỗi cờ `is_*` của staging có đúng một Rule và ngược lại | Không cờ thiếu Rule, không Rule thiếu cờ; tổng dòng mỗi Rule = số dòng staging |
+| `assert_speed_rule_consistent_across_layers` | Rule | Ngưỡng vận tốc khớp giữa hai tầng (#28, #29) | Số chuyến có vận tốc hợp lệ ở mart = số chuyến thuộc Fact không bật cờ `is_speed_over_100mph` ở staging |
+
+### 3.3. Unit test: ca test đổi ngưỡng (#9)
+
+Cùng 5 chuyến giả lập (nguồn `raw.yellow_tripdata` và seed `dq_rules` đều được giả lập, không đọc kho thật), chạy hai lần với hai bộ ngưỡng. Cờ phải đổi theo ngưỡng mà không sửa SQL.
+
+| Chuyến | Đặc điểm | Ngưỡng mặc định (DQ06 = 1440 phút, DQ09 = 100 mph, DQ12 = 0,01 USD) | Ngưỡng đã đổi (DQ06 = 20 phút, DQ09 = 50 mph, DQ12 = 1 USD) |
+|---:|---|---|---|
+| 1 | 10 dặm / 5 phút = 120 mph | vượt vận tốc | vượt vận tốc |
+| 2 | 10 dặm / 10 phút = 60 mph | không cờ | **vượt vận tốc** |
+| 3 | 10 dặm / 6 phút = đúng 100 mph | không cờ (ngưỡng là "lớn hơn") | **vượt vận tốc** |
+| 4 | 1 dặm / 1500 phút | chuyến quá dài | chuyến quá dài |
+| 5 | 2 dặm / 30 phút, tổng tiền lệch 0,50 USD | tổng tiền không khớp | **chuyến quá dài**, **hết** lệch tổng tiền |
+
+Kết quả 04/12/2026: `ut_stg_rule_thresholds_default` PASS, `ut_stg_rule_thresholds_changed` PASS.
 
 ## 4. Kiểm thử âm tính
 
@@ -156,8 +179,23 @@ Kiểm tra bộ test có bắt được lỗi thật hay không, bằng cách c�
 | 04/12/2026 | Một tiến trình khác giữ khóa ghi file DuckDB | BLOCKED bắt buộc, mã thoát 3 | Đúng như kỳ vọng |
 | 04/12/2026 | Không có Docker CLI, suite `static` | Chỉ `PF-COMPOSE-01` BLOCKED (không bắt buộc), mã thoát 2 | Đúng như kỳ vọng |
 | 04/12/2026 | Block QA của pipeline nhận mã 0, 1, 2, 3, 5 | Dừng ở 1, 3, 5; chạy tiếp ở 0, 2 | Đúng như kỳ vọng |
+| 04/12/2026 | Mart thử thiếu cột `zone` ở `mart_hourly_activity`; mart thử có `total_trips` kiểu HUGEINT | `OLAP-SCH-01` FAIL, chỉ đúng cột lỗi | Đúng như kỳ vọng |
 
 ## 5. Kết quả chạy
+
+### 5.1. Sau phần mart của Vân (#6, #7, #12), chạy trong container
+
+| Lượt | Kết quả |
+|---|---|
+| `e2e` (build lại kho) | 6/6 bước completed, 639 s |
+| `dbt build` | **107/107 PASS** (16 model, 1 snapshot, 90 test), 515 s |
+| `qa full` (log `run_20261204T112554Z.md`) | **56 PASS, 0 FAIL, 1 NOT APPLICABLE** (`PF-COMPOSE-01`, vì chạy trong container), mã thoát 0 |
+
+- Số liệu xác nhận: Fact 85.745.246 dòng, doanh thu 2.475.529.050,41 USD khớp ở cả 6 mục mart; 5 mart đủ cột Power BI cần (`OLAP-SCH-01`).
+- Số dòng mart sau khi Vân sửa: `mart_hourly_activity` 8.859.984 (trước: 242.110), `mart_trip_profile` 20.029 (trước: 5.264); 3 mart còn lại không đổi.
+- Lượt `qa full` chạy 635 s, chậm vì Docker trên máy đang chạy song song một bộ Airflow chiếm nhiều CPU. Lâu nhất: `FACT-DUP-01` 248 s, `RAW-DUP-02` 142 s, `STG-VAL-01` 77 s.
+
+### 5.2. Sau #5 và #33, chạy trên máy host
 
 Lượt `qa full` ngày 04/12/2026 (log `docs/test_plans_and_logs/runs/run_20261204T041510Z.md`, chạy trên máy host vào kho 24 tháng):
 

@@ -1,6 +1,8 @@
 -- Staging Yellow Taxi: giữ đủ mọi dòng của raw (không lọc), chuẩn hóa nhẹ,
 -- thêm cột dẫn xuất và cờ chất lượng dữ liệu. Việc loại dòng do tầng DDS quyết định
 -- (xem is_valid_for_fact). Quy tắc các cờ lấy từ truy vấn profiling trong sql/profiling/.
+-- Mỗi cờ là một Rule trong seed dq_rules (DQ01-DQ14); cờ có ngưỡng (DQ06, DQ09, DQ12) đọc ngưỡng
+-- từ seed bằng macro dq_threshold, không viết cố định trong SQL.
 with src as (
     select * from {{ source('raw', 'yellow_tripdata') }}
 ),
@@ -58,12 +60,19 @@ select
                                                             as is_dropoff_before_pickup,
     coalesce(tpep_dropoff_datetime = tpep_pickup_datetime, false)
                                                             as is_zero_duration,
-    coalesce(trip_duration_minutes > 24 * 60, false)        as is_duration_over_24h,
+    -- DQ06: tên cột giữ "24h" cho ổn định; ngưỡng thật (phút) là dq_threshold('DQ06').
+    coalesce(trip_duration_minutes > {{ dq_threshold('DQ06') }}, false)
+                                                            as is_duration_over_24h,
     coalesce(passenger_count is null or passenger_count = 0, false)
                                                             as is_passenger_missing,
     coalesce(trip_distance <= 0, false)                     as is_distance_non_positive,
-    coalesce(trip_duration_minutes > 0 and trip_distance > 0
-             and trip_distance / (trip_duration_minutes / 60.0) > 100, false)
+    -- DQ09: tên cột giữ "100mph" cho ổn định; ngưỡng thật là dq_threshold('DQ09').
+    -- Thời lượng làm tròn 2 chữ số giống cột tripdurationminutes của Fact: mart tính vận tốc hợp lệ
+    -- từ Fact (olap_valid_speed), nên hai tầng phải cùng độ chính xác. Trước đây staging dùng thời
+    -- lượng chưa làm tròn và lệch mart 48 chuyến quanh mốc 100 mph (#28, #29).
+    coalesce(trip_distance > 0 and round(trip_duration_minutes, 2) > 0
+             and {{ trip_speed_mph('trip_distance', 'round(trip_duration_minutes, 2)') }}
+                 > {{ dq_threshold('DQ09') }}, false)
                                                             as is_speed_over_100mph,
     coalesce(fare_amount < 0 or total_amount < 0, false)    as is_negative_amount,
     -- Cột phụ phí NULL (gặp ở payment_type = 0, Flex Fare): total vẫn gồm phụ phí nhưng
@@ -73,14 +82,16 @@ select
     -- phụ phí ùn tắc, CBD và/hoặc sân bay, nên chấp nhận 4 cách tính:
     --   thành phần; trừ (ùn tắc + CBD); trừ sân bay; trừ cả ba.
     -- Đây là quy luật quan sát từ dữ liệu, không phải định nghĩa chính thức của TLC.
+    -- DQ12: dung sai (USD) là dq_threshold('DQ12').
     coalesce(congestion_surcharge is not null
-             and abs(total_amount - component_total_amount) > 0.01
+             and abs(total_amount - component_total_amount) > {{ dq_threshold('DQ12') }}
              and abs(total_amount - (component_total_amount - congestion_surcharge
-                                     - coalesce(cbd_congestion_fee, 0))) > 0.01
-             and abs(total_amount - (component_total_amount - coalesce(airport_fee, 0))) > 0.01
+                                     - coalesce(cbd_congestion_fee, 0))) > {{ dq_threshold('DQ12') }}
+             and abs(total_amount - (component_total_amount - coalesce(airport_fee, 0)))
+                 > {{ dq_threshold('DQ12') }}
              and abs(total_amount - (component_total_amount - coalesce(airport_fee, 0)
                                      - congestion_surcharge
-                                     - coalesce(cbd_congestion_fee, 0))) > 0.01, false)
+                                     - coalesce(cbd_congestion_fee, 0))) > {{ dq_threshold('DQ12') }}, false)
                                                             as is_total_mismatch,
     -- 264 'Unknown', 265 'Outside of NYC', hoặc mã ngoài danh mục 1-265
     coalesce(pu_location_id not between 1 and 263

@@ -40,3 +40,54 @@ models:
                 field: location_id
               config:
                 severity: warn
+
+unit_tests:
+  # #9: ca test đổi ngưỡng. Cùng 5 chuyến, chạy với ngưỡng mặc định của seed dq_rules và với ngưỡng
+  # đã đổi: kết quả cờ đổi theo ngưỡng mà không sửa SQL. Dữ liệu nguồn và seed đều được giả lập.
+  - name: ut_stg_rule_thresholds_default
+    description: "Ngưỡng mặc định: DQ06 = 1440 phút, DQ09 = 100 mph, DQ12 = 0,01 USD."
+    model: stg_yellow_taxi_trips
+    given:
+      - input: source('raw', 'yellow_tripdata')
+        rows:
+          - {source_file_name: yellow_tripdata_2024-01.parquet, source_row_number: 1, batch_id: 1, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:05:00', trip_distance: 10}  # 120 mph, 5 phút
+          - {source_file_name: yellow_tripdata_2024-01.parquet, source_row_number: 2, batch_id: 1, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:10:00', trip_distance: 10}  # 60 mph, 10 phút
+          - {source_file_name: yellow_tripdata_2024-01.parquet, source_row_number: 3, batch_id: 1, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:06:00', trip_distance: 10}  # đúng 100 mph, 6 phút
+          - {source_file_name: yellow_tripdata_2024-01.parquet, source_row_number: 4, batch_id: 1, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-11 09:00:00', trip_distance: 1}  # 1500 phút (25 giờ)
+          - {source_file_name: yellow_tripdata_2024-01.parquet, source_row_number: 5, batch_id: 1, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:30:00', trip_distance: 2, fare_amount: 10, extra: 0, mta_tax: 0, tip_amount: 0, tolls_amount: 0, improvement_surcharge: 0, congestion_surcharge: 0, airport_fee: 0, cbd_congestion_fee: 0, total_amount: 10.5}  # tổng lệch 0,50 USD
+      - input: ref('dq_rules')
+        rows:
+          - {rule_id: DQ06, threshold_value: 1440}
+          - {rule_id: DQ09, threshold_value: 100}
+          - {rule_id: DQ12, threshold_value: 0.01}
+    expect:
+      rows:
+        - {source_row_number: 1, is_speed_over_100mph: true, is_duration_over_24h: false, is_total_mismatch: false}
+        - {source_row_number: 2, is_speed_over_100mph: false, is_duration_over_24h: false, is_total_mismatch: false}
+        - {source_row_number: 3, is_speed_over_100mph: false, is_duration_over_24h: false, is_total_mismatch: false}
+        - {source_row_number: 4, is_speed_over_100mph: false, is_duration_over_24h: true, is_total_mismatch: false}
+        - {source_row_number: 5, is_speed_over_100mph: false, is_duration_over_24h: false, is_total_mismatch: true}
+
+  - name: ut_stg_rule_thresholds_changed
+    description: "Đổi ngưỡng: DQ06 = 20 phút, DQ09 = 50 mph, DQ12 = 1 USD. Cờ phải đổi theo, không sửa SQL."
+    model: stg_yellow_taxi_trips
+    given:
+      - input: source('raw', 'yellow_tripdata')
+        rows:
+          - {source_file_name: yellow_tripdata_2024-01.parquet, source_row_number: 1, batch_id: 1, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:05:00', trip_distance: 10}  # 120 mph, 5 phút
+          - {source_file_name: yellow_tripdata_2024-01.parquet, source_row_number: 2, batch_id: 1, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:10:00', trip_distance: 10}  # 60 mph, 10 phút
+          - {source_file_name: yellow_tripdata_2024-01.parquet, source_row_number: 3, batch_id: 1, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:06:00', trip_distance: 10}  # đúng 100 mph, 6 phút
+          - {source_file_name: yellow_tripdata_2024-01.parquet, source_row_number: 4, batch_id: 1, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-11 09:00:00', trip_distance: 1}  # 1500 phút (25 giờ)
+          - {source_file_name: yellow_tripdata_2024-01.parquet, source_row_number: 5, batch_id: 1, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:30:00', trip_distance: 2, fare_amount: 10, extra: 0, mta_tax: 0, tip_amount: 0, tolls_amount: 0, improvement_surcharge: 0, congestion_surcharge: 0, airport_fee: 0, cbd_congestion_fee: 0, total_amount: 10.5}  # tổng lệch 0,50 USD
+      - input: ref('dq_rules')
+        rows:
+          - {rule_id: DQ06, threshold_value: 20}
+          - {rule_id: DQ09, threshold_value: 50}
+          - {rule_id: DQ12, threshold_value: 1}
+    expect:
+      rows:
+        - {source_row_number: 1, is_speed_over_100mph: true, is_duration_over_24h: false, is_total_mismatch: false}
+        - {source_row_number: 2, is_speed_over_100mph: true, is_duration_over_24h: false, is_total_mismatch: false}
+        - {source_row_number: 3, is_speed_over_100mph: true, is_duration_over_24h: false, is_total_mismatch: false}
+        - {source_row_number: 4, is_speed_over_100mph: false, is_duration_over_24h: true, is_total_mismatch: false}
+        - {source_row_number: 5, is_speed_over_100mph: false, is_duration_over_24h: true, is_total_mismatch: false}

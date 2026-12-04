@@ -138,6 +138,41 @@ FACT_KEYS = {
     "distancegroupsk": ("dds.dimdistancegroup", "distancegroupsk"),
 }
 
+# Hợp đồng cột của OLAP mart: các cột Power BI dùng (template .pbit, powerbi/dax/measures.dax).
+# Mart được phép có thêm cột; thiếu hoặc đổi tên một cột trong danh sách thì trang dashboard lỗi khi refresh.
+OLAP_MEASURES = [
+    "total_trips", "total_passengers", "valid_passenger_trips", "total_distance", "valid_distance_trips",
+    "total_duration_minutes", "valid_duration_trips", "valid_speed_trips", "sum_trip_speed",
+    "valid_tip_rate_trips", "sum_trip_tip_rate", "credit_tip_amount", "credit_fare_amount",
+    "fare_amount", "extra", "mta_tax", "tip_amount", "tolls_amount", "improvement_surcharge",
+    "congestion_surcharge", "airport_fee", "cbd_congestion_fee", "total_revenue",
+]
+MART_CONTRACT = {
+    "olap.mart_trips_daily": [
+        "datesk", "fulldate", "year", "quarter", "month", "monthname", "weekofyear", "day", "dayofweek",
+        "dayname", "locationsk", "locationid", "borough", "zone", "servicezone", "vendorsk", "vendorname",
+        "paymenttypesk", "paymenttypename", "ratecodesk", "ratecodename", *OLAP_MEASURES],
+    # #6: zone và hãng xe để lọc trang Revenue by Zone & Vendor theo ngày/giờ.
+    "olap.mart_hourly_activity": [
+        "activity_role", "datesk", "fulldate", "year", "month", "monthname", "dayofweek", "dayname",
+        "hour", "timeofday", "timeslot", "locationsk", "locationid", "borough", "zone", "vendorsk",
+        "vendorname", "total_trips", "total_passengers", "total_revenue"],
+    "olap.mart_routes_monthly": [
+        "year", "month", "pickup_locationsk", "pickup_locationid", "pickup_borough", "pickup_zone",
+        "dropoff_locationsk", "dropoff_locationid", "dropoff_borough", "dropoff_zone", *OLAP_MEASURES],
+    # #12: pickup_borough cho slicer quận; #7: valid_speed_distance/hours cho vận tốc tổng thể B1.
+    "olap.mart_trip_profile": [
+        "year", "month", "pickup_borough", "passengergroupsk", "passengergroupcode", "passengergroupname",
+        "ratecodesk", "ratecodename", "distancegroupsk", "distancegroupcode", "distancegroupname",
+        "paymenttypesk", "paymenttypename", *OLAP_MEASURES, "valid_speed_distance", "valid_speed_hours"],
+    "olap.mart_monthly_kpi": [
+        "month_start", "year", "month", "monthname", *OLAP_MEASURES, "avg_revenue_per_trip",
+        "avg_fare_per_trip", "avg_surcharges_per_trip", "avg_tip_per_trip", "avg_distance_per_trip",
+        "avg_duration_minutes", "avg_passengers_per_trip", "avg_speed_mph", "avg_tip_rate",
+        "prev_month_trips", "prev_month_revenue", "trip_growth_mom", "revenue_growth_mom",
+        "same_month_ly_trips", "same_month_ly_revenue", "trip_growth_yoy", "revenue_growth_yoy"],
+}
+
 SCOPES = ["raw", "stage", "dimension", "fact", "olap"]
 
 
@@ -691,6 +726,24 @@ def deep_fact(r: Reporter, conn: Any, large: bool) -> None:
 # --------------------------------------------------------------------------- deep: olap
 def deep_olap(r: Reporter, conn: Any) -> None:
     layer = "Deep olap"
+
+    def contract() -> tuple[str, Any]:
+        missing, hugeint = {}, {}
+        for mart, required in MART_CONTRACT.items():
+            cols = columns(conn, mart)
+            lack = [c for c in required if c not in cols]
+            # HUGEINT (int128, kết quả sum(int) của DuckDB) Power BI không đọc được.
+            big = [c for c, (t, _n) in cols.items() if t == "HUGEINT"]
+            if lack:
+                missing[mart] = lack
+            if big:
+                hugeint[mart] = big
+        good = not missing and not hugeint
+        return ("PASS" if good else "FAIL"), (f"thiếu_cột={missing}; cột_HUGEINT={hugeint}" if not good
+                                              else f"đủ cột ở {len(MART_CONTRACT)} mart; không có HUGEINT")
+    timed(r, "OLAP-SCH-01", "Mart đủ cột Power BI cần, không có kiểu HUGEINT", layer,
+          "Mỗi mart có mọi cột trong MART_CONTRACT (gồm cột mới #6, #7, #12); không cột nào kiểu HUGEINT",
+          contract)
 
     def reconcile() -> tuple[str, Any]:
         f_trips, f_pax, f_rev = q(conn, """

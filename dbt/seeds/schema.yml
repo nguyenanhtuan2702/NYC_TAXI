@@ -1,0 +1,34 @@
+version: 2
+
+seeds:
+  - name: dq_rules
+    description: >
+      Danh mục Rule chất lượng dữ liệu (#1, #2). Mỗi Rule ứng với một cờ is_* của
+      stg_yellow_taxi_trips. Rule có ngưỡng (threshold_value) được đọc lúc chạy bằng macro
+      dq_threshold(rule_id): đổi ngưỡng chỉ cần sửa file này rồi chạy lại dbt build,
+      không sửa SQL. Thống kê vi phạm theo Rule: dq.dq_rule_violations.
+    config:
+      schema: dq
+      column_types:
+        rule_id: varchar
+        rule_name: varchar
+        flag_column: varchar
+        rule_type: varchar
+        threshold_value: double
+        threshold_unit: varchar
+        description: varchar
+    columns:
+      - name: rule_id
+        data_tests: [unique, not_null]
+      - name: flag_column
+        description: "Tên cờ trong stg_yellow_taxi_trips."
+        data_tests: [unique, not_null]
+      - name: rule_type
+        description: "EXCLUDE_FROM_FACT: loại khỏi Fact; EXCLUDE_FROM_AVG: giữ trong Fact, loại khỏi phép tính trung bình liên quan; FLAG_ONLY: chỉ gắn cờ."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [EXCLUDE_FROM_FACT, EXCLUDE_FROM_AVG, FLAG_ONLY]
+      - name: threshold_value
+        description: "Ngưỡng của Rule (NULL nếu Rule không có ngưỡng). DQ06, DQ09, DQ12 bắt buộc có (test assert_dq_rules_thresholds_present)."

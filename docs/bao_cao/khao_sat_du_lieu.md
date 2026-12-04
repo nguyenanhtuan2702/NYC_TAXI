@@ -77,7 +77,7 @@ Tổng: **89.892.322** dòng raw, **85.745.246** dòng vào Fact (95,39%), **4.1
 
 ## 2. Dị thường và cách xử lý
 
-Nguyên tắc: **staging không xóa dòng nào**. Mỗi loại dị thường thành một cờ `is_*` (luôn true/false). Tầng DDS chỉ giữ dòng có `is_valid_for_fact = true`. Các dị thường còn lại vẫn giữ trong Fact, xử lý bằng cách gán thành viên Unknown hoặc loại khỏi phép tính trung bình liên quan.
+Nguyên tắc: **staging không xóa dòng nào**. Mỗi loại dị thường thành một cờ `is_*` (luôn true/false) và được khai báo thành một Rule (`DQ01`–`DQ14`) trong bảng `dq.dq_rules`; số dòng vi phạm theo Rule và theo tháng có trong bảng `dq.dq_rule_violations`. Tầng DDS chỉ giữ dòng có `is_valid_for_fact = true`. Các dị thường còn lại vẫn giữ trong Fact, xử lý bằng cách gán thành viên Unknown hoặc loại khỏi phép tính trung bình liên quan.
 
 ### 2.1. Dị thường bị loại khỏi Fact
 
@@ -105,7 +105,7 @@ Số dòng trong bảng là số dòng **trong Fact** (sau khi đã loại các 
 | 6 | Thiếu số hành khách (NULL hoặc 0) | `is_passenger_missing` | 16.364.542 (18,20%) | 14.181.248 | `passenger_count` NULL → 0, xếp vào nhóm khách NONE; loại khỏi trung bình khách/chuyến (`valid_passenger_trips` chỉ đếm khách > 0) |
 | 7 | Flex Fare: 5 cột (`passenger_count`, `ratecode_id`, `store_and_fwd_flag`, `congestion_surcharge`, `airport_fee`) cùng NULL | `is_flex_fare`, `is_surcharge_missing` | 15.703.126 (17,47%) | 13.525.377 | Giữ chuyến; phụ phí NULL coi là 0; `ratecode_id` NULL → 99 (Unknown) |
 | 8 | Quãng đường bằng 0 | `is_distance_non_positive` | 2.179.263 (2,42%) | 1.849.158 | Giữ (vẫn có doanh thu); loại khỏi trung bình quãng đường và vận tốc |
-| 9 | Vận tốc > 100 mph | `is_speed_over_100mph` | 24.413 (0,03%) | 23.685 | Giữ; loại khỏi trung bình vận tốc (`olap_valid_speed`) |
+| 9 | Vận tốc > 100 mph (ngưỡng Rule DQ09) | `is_speed_over_100mph` | 24.361 (0,03%) | 23.637 | Giữ; loại khỏi trung bình vận tốc (`olap_valid_speed`, cùng ngưỡng DQ09) |
 | 10 | Chuyến dài hơn 24 giờ | `is_duration_over_24h` | 582 | 570 | Giữ, chỉ gắn cờ |
 | 11 | Tổng tiền không khớp các khoản thành phần | `is_total_mismatch` | 384.360 (0,43%) | 105.770 | Giữ; doanh thu dùng `total_amount` gốc. Cờ đã loại trừ các quy luật hợp lệ của TLC (`extra` đã gồm phụ phí ùn tắc, CBD, sân bay) |
 | 12 | Mã khu vực 264/265 (không xác định, ngoài NYC) | `is_location_unknown` | 797.317 (0,89%) | 752.779 | Giữ; ánh xạ vào DimLocation (264 Unknown, 265 Outside of NYC); không có hình trên bản đồ |

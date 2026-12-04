@@ -16,7 +16,7 @@
     count(*) filter (where {{ f }}.tripdistance > 0)                     as valid_distance_trips,
     sum({{ f }}.tripdurationminutes)                                     as total_duration_minutes,
     count(*) filter (where {{ f }}.tripdurationminutes > 0)              as valid_duration_trips,
-    -- Vận tốc hợp lệ: quãng đường và thời lượng dương, không quá 100 mph (cùng ngưỡng cờ staging).
+    -- Vận tốc hợp lệ: quãng đường và thời lượng dương, không quá ngưỡng DQ09 (mặc định 100 mph, cùng cờ staging).
     count(*) filter (where {{ olap_valid_speed(f) }})                    as valid_speed_trips,
     sum({{ f }}.tripdistance / ({{ f }}.tripdurationminutes / 60.0))
         filter (where {{ olap_valid_speed(f) }})                         as sum_trip_speed,
@@ -38,9 +38,14 @@
     sum({{ f }}.totalamount)                                             as total_revenue
 {%- endmacro %}
 
+{#
+  Vận tốc hợp lệ: cùng công thức (trip_speed_mph) và cùng ngưỡng DQ09 với cờ staging
+  is_speed_over_100mph, nên tập chuyến hợp lệ ở mart = tập chuyến không bật cờ ở staging
+  (test assert_speed_rule_consistent_across_layers).
+#}
 {% macro olap_valid_speed(f) -%}
     {{ f }}.tripdistance > 0 and {{ f }}.tripdurationminutes > 0
-    and {{ f }}.tripdistance / ({{ f }}.tripdurationminutes / 60.0) <= 100
+    and {{ trip_speed_mph(f ~ '.tripdistance', f ~ '.tripdurationminutes') }} <= {{ dq_threshold('DQ09') }}
 {%- endmacro %}
 
 {% macro olap_valid_tip(f) -%}

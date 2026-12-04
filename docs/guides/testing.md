@@ -75,10 +75,23 @@ Báo cáo Markdown có cột **Bắt buộc**; JSON có trường `mandatory` ch
 | `FACT-REF-01` | Deep fact | Không khóa mồ côi (anti join 11 Dimension) | ✔ |
 | `OLAP-REC-01` | Deep olap | Tổng chuyến, hành khách, doanh thu của 5 mart (mart giờ: từng vai trò) khớp Fact | |
 | `OLAP-KPI-01` | Deep olap | `mart_monthly_kpi` không trùng tháng, liên tục | |
+| `OLAP-SCH-01` | Deep olap | Mỗi mart có đủ cột Power BI cần (`MART_CONTRACT`, gồm cột mới #6, #7, #12), không cột nào kiểu HUGEINT | |
 
 Một tầng chỉ chạy deep khi các bảng của nó (và tầng phụ thuộc) đã qua smoke; nếu không, ghi `BLOCKED` (bắt buộc, nên pipeline dừng).
 
 **Vì sao thêm tổng bình phương (#33).** Chỉ so số dòng, min, max và tổng thì một dòng trùng có thể bù đúng một dòng mất. Ví dụ nạp trùng dòng 12 và 18 nhưng mất dòng 10 và 20: số dòng, min, max, tổng (30 = 30) đều không đổi, kiểm tra cũ vẫn PASS. Tổng bình phương thì đổi (100 + 400 = 500 so với 144 + 324 = 468). Kiểm tra này rẻ (dưới 2 giây trên ~90 triệu dòng) nên chạy ở mọi suite. Kiểm tra tuyệt đối bằng đếm distinct (`RAW-DUP-02`, `FACT-DUP-01`) tốn vài chục giây nên chỉ chạy với `qa full`. Phép chia dùng `//` (chia nguyên, HUGEINT): phép `/` của DuckDB trả DOUBLE và mất chính xác khi tổng bình phương vượt 2^53.
+
+### Kết quả 04/12/2026 sau bảng Rule (#1, #2, #3, #9, #28, #29)
+
+- `dbt build`: **124/124 PASS** (17 model, 1 seed, 1 snapshot, 2 unit test, 103 data test), 618 s. `assert_speed_rule_consistent_across_layers` mất 171 s vì quét staging cùng lúc với lúc dựng mart.
+- Số liệu không đổi: Fact 85.745.246 dòng; doanh thu 2.475.529.050,41 USD; số chuyến có vận tốc hợp lệ ở mart 83.872.451. Chỉ cờ `is_speed_over_100mph` đổi từ 24.413 thành 24.361 dòng (trong Fact: 23.685 thành 23.637) vì staging giờ dùng cùng độ chính xác thời lượng với Fact.
+- `qa all` trong container: 50 PASS, 0 FAIL, 6 NOT RUN (quét lớn), 1 NOT APPLICABLE, 39 s.
+
+### Kết quả 04/12/2026 sau phần mart của Vân (#6, #7, #12)
+
+- `e2e` build lại kho: 6 bước completed, 639 s. `dbt build` **107/107 PASS** (16 model, 1 snapshot, 90 test), 515 s; lâu nhất là `mart_hourly_activity` (436 s, 8.859.984 dòng).
+- `qa full` trong container: **56 PASS, 0 FAIL, 1 NOT APPLICABLE** (`PF-COMPOSE-01`), thêm `OLAP-SCH-01`. Chạy 635 s vì Docker trên máy đang chạy song song một bộ Airflow chiếm nhiều CPU; lâu nhất là `FACT-DUP-01` (248 s) và `RAW-DUP-02` (142 s).
+- **Kiểm thử âm tính `OLAP-SCH-01`:** mart thử thiếu cột `zone` ở `mart_hourly_activity` → FAIL đúng cột; `total_trips` kiểu HUGEINT ở `mart_trip_profile` → FAIL đúng cột; đủ cột → PASS.
 
 ### Kết quả 04/12/2026 sau #5 và #33
 
@@ -99,6 +112,8 @@ Một tầng chỉ chạy deep khi các bảng của nó (và tầng phụ thu�
 | Staging | `models/staging/schema.yml`, `tests/staging/` | NOT NULL kiểm toán, khóa Zone, `relationships` (warn), số dòng khớp raw, `source_row_number` liên tục (min, max, tổng, tổng bình phương) |
 | Dimension | `models/dds/dimensions/schema.yml`, `tests/dimensions/` | SK unique/not null, dòng Unknown, SCD2 hợp lệ (`assert_dim_location_scd2_valid`) |
 | Fact | `models/dds/facts/schema.yml`, `tests/facts/` | NOT NULL, `relationships` 7 khóa, số dòng theo file khớp staging |
-| OLAP | `models/olap_marts/schema.yml`, `tests/olap/` | NOT NULL, `accepted_values`, tháng KPI duy nhất, tổng mart khớp Fact |
+| OLAP | `models/olap_marts/schema.yml`, `tests/olap/` | NOT NULL, `accepted_values`, tháng KPI duy nhất, tổng mart khớp Fact, vận tốc tổng thể B1 trong ngưỡng |
+| Rule chất lượng | `seeds/schema.yml`, `models/dq/schema.yml`, `tests/dq/` | Seed `dq_rules` (khóa, `rule_type` hợp lệ); Rule có ngưỡng phải có giá trị dương; mỗi cờ staging có đúng một Rule; ngưỡng vận tốc khớp giữa staging và mart |
+| Unit test (#9) | `models/staging/schema.yml` (`unit_tests`) | `ut_stg_rule_thresholds_default`, `ut_stg_rule_thresholds_changed`: cùng 5 chuyến giả lập, ngưỡng mặc định và ngưỡng đã đổi, cờ phải đổi theo |
 
 `dbt build` toàn bộ (18/11/2026): 98/98 PASS, ~3 phút 12 giây (gồm build lại Fact từ đầu).

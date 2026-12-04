@@ -32,10 +32,10 @@ Giữ mọi cột của `raw.yellow_tripdata` (`store_and_fwd_flag` được `up
 | `is_pickup_outside_source_month` | tháng của giờ đón khác tháng của file | 634 |
 | `is_dropoff_before_pickup` | giờ trả sớm hơn giờ đón | 3.810 |
 | `is_zero_duration` | giờ trả bằng giờ đón | 556.004 (0,62%) |
-| `is_duration_over_24h` | chuyến dài hơn 24 giờ | 582 |
+| `is_duration_over_24h` | chuyến dài hơn ngưỡng `DQ06` (mặc định 24 giờ) | 582 |
 | `is_passenger_missing` | `passenger_count` NULL hoặc 0 | 16.364.542 (18,20%) |
 | `is_distance_non_positive` | `trip_distance <= 0` | 2.179.263 (2,42%) |
-| `is_speed_over_100mph` | vận tốc > 100 mph | 24.413 (0,03%) |
+| `is_speed_over_100mph` | vận tốc > ngưỡng `DQ09` (mặc định 100 mph), thời lượng làm tròn 2 chữ số như Fact | 24.361 (0,03%) |
 | `is_negative_amount` | `fare_amount` hoặc `total_amount` âm | 3.587.479 (3,99%) |
 | `is_surcharge_missing` | `congestion_surcharge` NULL (Flex Fare): không kiểm tra được tổng tiền | 15.703.126 (17,47%) |
 | `is_total_mismatch` | tổng tiền không khớp (xem bên dưới) | 384.360 (0,43%) |
@@ -50,6 +50,36 @@ Tổng: 89.892.322 dòng (24 tháng, đo 18/11/2026). Một dòng có thể bậ
 2. Ở nhiều dòng, `extra` đã gồm sẵn phụ phí ùn tắc, CBD và/hoặc sân bay → công thức cộng hai lần (lệch đúng −2,50; −3,25; −1,75...).
 
 Vì vậy `is_total_mismatch` chỉ bật khi `total` không khớp **bất kỳ** cách tính nào sau: tổng thành phần; trừ (ùn tắc + CBD); trừ sân bay; trừ cả ba. Đây là quy luật quan sát từ dữ liệu, không phải định nghĩa chính thức của TLC.
+
+### Bảng Rule (`dbt/seeds/dq_rules.csv`, #1, #2, #3, #9, #28, #29)
+
+Mỗi cờ ở trên là một **Rule** khai báo trong seed `dq_rules` (bảng `dq.dq_rules`): mã `DQ01`–`DQ14`, tên, cờ tương ứng (`flag_column`), cách xử lý (`rule_type`), ngưỡng và đơn vị.
+
+| `rule_type` | Ý nghĩa | Rule |
+|---|---|---|
+| `EXCLUDE_FROM_FACT` | Dòng vi phạm không vào Fact (`is_valid_for_fact = false`) | DQ02, DQ04, DQ05, DQ10 |
+| `EXCLUDE_FROM_AVG` | Giữ trong Fact, loại khỏi phép tính trung bình liên quan | DQ07 (khách), DQ08 (quãng đường), DQ09 (vận tốc) |
+| `FLAG_ONLY` | Chỉ gắn cờ | DQ01, DQ03, DQ06, DQ11, DQ12, DQ13, DQ14 |
+
+**Ngưỡng đọc từ bảng, không viết cố định trong SQL.** Ba Rule có ngưỡng:
+
+| Rule | Cờ | Ngưỡng mặc định | Dùng ở |
+|---|---|---|---|
+| `DQ06` | `is_duration_over_24h` | 1440 phút | staging |
+| `DQ09` | `is_speed_over_100mph` | 100 mph | staging **và** vận tốc hợp lệ của OLAP mart (`olap_valid_speed`) |
+| `DQ12` | `is_total_mismatch` | 0,01 USD | staging |
+
+SQL lấy ngưỡng bằng macro `dq_threshold('DQ09')` (`dbt/macros/dq_rules.sql`), là một truy vấn con đọc `dq.dq_rules` lúc chạy. **Đổi ngưỡng:** sửa cột `threshold_value` trong `dbt/seeds/dq_rules.csv`, rồi chạy `.\tasks.ps1 dbt-build` (hoặc `.\tasks.ps1 e2e`). Không cần sửa SQL. Tên cờ giữ nguyên (`..._24h`, `..._100mph`) để không làm hỏng các bước sau, dù ngưỡng thật có thể khác.
+
+**Ngưỡng 100 mph thống nhất giữa hai tầng (#28, #29).** Trước đây staging tính vận tốc bằng thời lượng chưa làm tròn, còn mart tính từ cột `tripdurationminutes` của Fact (làm tròn 2 chữ số), và ngưỡng 100 viết cố định ở hai nơi. Kết quả hai tầng lệch nhau 48 chuyến quanh mốc 100 mph. Giờ cả hai dùng chung macro `trip_speed_mph`, cùng độ chính xác (thời lượng làm tròn 2 chữ số) và cùng ngưỡng `DQ09`. Test `assert_speed_rule_consistent_across_layers` kiểm tra số chuyến có vận tốc hợp lệ ở mart bằng số chuyến không bật cờ ở staging.
+
+**Thống kê vi phạm theo Rule (#3):** bảng `dq.dq_rule_violations`, một dòng cho mỗi Rule × tháng của file nguồn: `violated_rows`, `violated_pct`, `violated_rows_in_fact` (vi phạm nhưng vẫn trong Fact), `violated_rows_not_in_fact`, kèm ngưỡng đang dùng. Cờ lấy tự động từ các cột `is_*` của staging; cờ chưa có Rule hoặc Rule không có cờ đều làm test `assert_dq_rules_match_flags` FAIL.
+
+```powershell
+.\tasks.ps1 sql "select rule_id, rule_name, any_value(threshold_value) nguong, sum(violated_rows) vi_pham, sum(violated_rows_not_in_fact) khong_vao_fact from dq.dq_rule_violations group by all order by rule_id"
+```
+
+**Ca test đổi ngưỡng (#9):** unit test dbt `ut_stg_rule_thresholds_default` và `ut_stg_rule_thresholds_changed` (trong `models/staging/schema.yml`) chạy cùng 5 chuyến giả lập với ngưỡng mặc định và với ngưỡng đã đổi (DQ06 = 20 phút, DQ09 = 50 mph, DQ12 = 1 USD); cờ phải đổi theo ngưỡng. Chạy riêng: `.\tasks.ps1 dbt-test "stg_yellow_taxi_trips,test_type:unit"`.
 
 ### `stg_taxi_zone_lookup`
 
