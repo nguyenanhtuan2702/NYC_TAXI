@@ -74,9 +74,9 @@ Lệnh tương đương: `docker compose exec -T -w /home/src/dbt mage dbt build
 | `unique` | `stg_taxi_zone_lookup.location_id` |
 | `relationships` (mức cảnh báo) | `pu_location_id`, `do_location_id` có trong Zone Lookup |
 | `assert_stg_trips_match_raw` | số dòng theo từng file của staging bằng raw (staging không lọc, không nhân bản) |
-| `assert_stg_trips_unique_source_row` | mỗi file có `source_row_number` liên tục 1..N (`min = 1`, `max = N`, `sum = N(N+1)/2`): bắt lỗi nạp trùng hoặc mất dòng |
+| `assert_stg_trips_unique_source_row` | mỗi file có `source_row_number` liên tục 1..N (`min = 1`, `max = N`, tổng = N(N+1)/2, tổng bình phương = N(N+1)(2N+1)/6): bắt lỗi nạp trùng hoặc mất dòng, kể cả dòng trùng bù đúng dòng mất |
 
-Kết quả 18/11/2026 trên 24 tháng: 13/13 PASS, ~12 s. Test trùng dòng ban đầu viết bằng `GROUP BY (file, số dòng)` mất 122 s; cách kiểm tra theo `min/max/sum` cho cùng kết luận với các lỗi thực tế trong < 1 s.
+Kết quả 18/11/2026 trên 24 tháng: 13/13 PASS, ~12 s. Test trùng dòng ban đầu viết bằng `GROUP BY (file, số dòng)` mất 122 s; cách kiểm tra theo `min/max/sum` cho cùng kết luận với các lỗi thực tế trong < 1 s. Ngày 04/12/2026 thêm tổng bình phương (vẫn < 1 s) vì chỉ so tổng thì một dòng trùng có thể bù đúng một dòng mất; kiểm tra tuyệt đối bằng đếm distinct nằm trong runner QA (`RAW-DUP-02`).
 
 ## Kiểm tra nhanh
 

@@ -16,7 +16,12 @@ Thêm --include-large-scans để chạy các kiểm tra quét toàn bộ stagin
 
 Runner KHÔNG chạy ETL, DDL hay DML: database mở bằng duckdb.connect(read_only=True),
 mọi lệnh ghi sẽ bị DuckDB từ chối. Kết quả lưu ở docs/test_plans_and_logs/runs/.
-Mã thoát: 0 = không có FAIL/BLOCKED, 1 = có FAIL, 2 = có BLOCKED.
+
+Kiểm tra bắt buộc: mọi kiểm tra đều bắt buộc, trừ các mã trong OPTIONAL_TESTS. Kiểm tra bắt buộc
+bị BLOCKED nghĩa là chưa chứng minh được dữ liệu đúng, nên bị xử lý như lỗi (pipeline dừng,
+không xuất dữ liệu cho Power BI). Kiểm tra không bắt buộc bị BLOCKED chỉ là cảnh báo.
+Mã thoát: 0 = không có FAIL/BLOCKED, 1 = có FAIL, 2 = chỉ có BLOCKED ở kiểm tra không bắt buộc,
+3 = có kiểm tra bắt buộc bị BLOCKED (không có FAIL).
 """
 
 from __future__ import annotations
@@ -35,6 +40,18 @@ ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "docs" / "test_plans_and_logs" / "runs"
 DEFAULT_DB = ROOT / "data" / "warehouse" / "nyc_taxi.duckdb"
 STATUSES = ["PASS", "FAIL", "BLOCKED", "NOT RUN", "NOT APPLICABLE"]
+
+# Kiểm tra KHÔNG bắt buộc (mã -> lý do). Mọi mã khác đều bắt buộc, kể cả kiểm tra thêm sau này:
+# muốn một kiểm tra mới không chặn pipeline thì phải khai báo ở đây kèm lý do.
+OPTIONAL_TESTS = {
+    "PF-COMPOSE-01": "Chỉ kiểm tra cú pháp docker-compose.yml trên máy host; không liên quan đến dữ liệu",
+}
+
+EXIT_OK, EXIT_FAIL, EXIT_BLOCKED_OPTIONAL, EXIT_BLOCKED_MANDATORY = 0, 1, 2, 3
+
+
+def is_mandatory(test_id: str) -> bool:
+    return test_id not in OPTIONAL_TESTS
 
 REQUIRED_FILES = [
     "docker-compose.yml",
@@ -138,20 +155,35 @@ class Reporter:
             actual: Any = None, note: str = "", duration_ms: int | None = None) -> None:
         assert status in STATUSES, status
         self.tests.append({"test_id": test_id, "name": name, "layer": layer, "status": status,
-                           "expected": expected, "actual": actual, "note": note, "duration_ms": duration_ms})
+                           "mandatory": is_mandatory(test_id), "expected": expected, "actual": actual,
+                           "note": note, "duration_ms": duration_ms})
 
     def counts(self) -> dict[str, int]:
         return {key: sum(1 for t in self.tests if t["status"] == key) for key in STATUSES}
+
+    def blocked(self, mandatory: bool) -> list[dict[str, Any]]:
+        return [t for t in self.tests if t["status"] == "BLOCKED" and t["mandatory"] == mandatory]
 
     def overall(self) -> str:
         c = self.counts()
         if c["FAIL"]:
             return "FAIL"
-        if c["BLOCKED"]:
+        if self.blocked(mandatory=True):
             return "BLOCKED"
+        if self.blocked(mandatory=False):
+            return "WARN"
         if c["NOT RUN"]:
             return "PARTIAL"
         return "PASS"
+
+    def exit_code(self) -> int:
+        if self.counts()["FAIL"]:
+            return EXIT_FAIL
+        if self.blocked(mandatory=True):
+            return EXIT_BLOCKED_MANDATORY
+        if self.blocked(mandatory=False):
+            return EXIT_BLOCKED_OPTIONAL
+        return EXIT_OK
 
     def save(self) -> tuple[Path, Path]:
         RESULTS.mkdir(parents=True, exist_ok=True)
@@ -162,7 +194,9 @@ class Reporter:
             "run_id": self.run_id, "started_at_utc": self.started.isoformat(),
             "finished_at_utc": finished.isoformat(), "engine": "duckdb", "suite": self.suite,
             "scope": self.scope, "read_only": True, "large_table_scans_enabled": self.include_large_scans,
-            "overall_status": self.overall(), "counts": self.counts(), "tests": self.tests,
+            "overall_status": self.overall(), "exit_code": self.exit_code(), "counts": self.counts(),
+            "blocked_mandatory": [t["test_id"] for t in self.blocked(mandatory=True)],
+            "optional_tests": OPTIONAL_TESTS, "tests": self.tests,
         }
         json_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8")
         c = self.counts()
@@ -174,16 +208,21 @@ class Reporter:
             "## Tổng hợp", "",
             "| " + " | ".join(STATUSES) + " |", "|" + "---:|" * len(STATUSES),
             "| " + " | ".join(str(c[s]) for s in STATUSES) + " |", "",
+            f"- BLOCKED ở kiểm tra bắt buộc: **{len(self.blocked(mandatory=True))}**"
+            f" (chặn xuất dữ liệu); không bắt buộc: {len(self.blocked(mandatory=False))} (chỉ cảnh báo)",
+            "- Kiểm tra không bắt buộc: " + "; ".join(f"`{k}` ({v})" for k, v in OPTIONAL_TESTS.items()), "",
             "## Kết quả", "",
-            "| Mã | Tầng | Trạng thái | Kiểm tra | Kỳ vọng | Thực tế / ghi chú | ms |",
-            "|---|---|---|---|---|---|---:|",
+            "| Mã | Tầng | Bắt buộc | Trạng thái | Kiểm tra | Kỳ vọng | Thực tế / ghi chú | ms |",
+            "|---|---|:---:|---|---|---|---|---:|",
         ]
         for t in self.tests:
             detail = " ".join(str(x) for x in [t["actual"], t["note"]] if x not in (None, ""))
             detail = detail.replace("|", "\\|").replace("\n", " ")
             expected = str(t["expected"]).replace("|", "\\|").replace("\n", " ")
             ms = "" if t["duration_ms"] is None else str(t["duration_ms"])
-            lines.append(f"| {t['test_id']} | {t['layer']} | **{t['status']}** | {t['name']} | {expected} | {detail} | {ms} |")
+            mandatory = "✔" if t["mandatory"] else ""
+            lines.append(f"| {t['test_id']} | {t['layer']} | {mandatory} | **{t['status']}** | {t['name']} "
+                         f"| {expected} | {detail} | {ms} |")
         lines += ["", f"Tạo lúc {finished.isoformat()} (UTC). Không chạy ETL, DDL hay DML.", ""]
         md_path.write_text("\n".join(lines), encoding="utf-8")
         return json_path, md_path
@@ -206,6 +245,37 @@ def timed(r: Reporter, test_id: str, name: str, layer: str, expected: str,
 # --------------------------------------------------------------------------- tiện ích DB
 def db_path() -> Path:
     return Path(os.environ.get("DUCKDB_PATH") or DEFAULT_DB)
+
+
+def row_number_moments_sql(relation: str, file_col: str, row_col: str) -> str:
+    """File có số thứ tự dòng không phải đúng 1..N (trả về tên file lỗi).
+
+    Ngoài min = 1, max = N và tổng = N(N+1)/2, so thêm tổng bình phương = N(N+1)(2N+1)/6.
+    Chỉ so tổng thì một dòng trùng có thể bù đúng một dòng mất (vd nạp trùng dòng 12 và 18,
+    mất dòng 10 và 20: số dòng, min, max, tổng đều không đổi). Muốn lọt qua cả tổng bình phương
+    thì các dòng trùng và dòng mất phải trùng cả hai tổng, cần ít nhất 3 cặp được chọn đặc biệt.
+    Chia nguyên (//) để so trên HUGEINT: phép / của DuckDB trả DOUBLE, mất chính xác khi > 2^53.
+    Chạy dưới 2 giây trên ~90 triệu dòng; kiểm tra chắc chắn tuyệt đối là row_number_distinct_sql.
+    """
+    return f"""
+        select {file_col} from {relation} group by 1
+        having min({row_col}) <> 1 or max({row_col}) <> count(*)
+            or sum({row_col}) <> count(*)::hugeint * (count(*) + 1) // 2
+            or sum({row_col}::hugeint * {row_col})
+               <> count(*)::hugeint * (count(*) + 1) * (2 * count(*) + 1) // 6
+    """
+
+
+def row_number_distinct_sql(relation: str, file_col: str, row_col: str) -> str:
+    """File có số thứ tự dòng bị trùng (đếm distinct, ~25-30 s trên ~90 triệu dòng).
+
+    Kết hợp với min = 1, max = N của row_number_moments_sql: N số khác nhau nằm trong [1, N]
+    thì đúng là 1..N, nên không thể có dòng trùng bù dòng mất.
+    """
+    return f"""
+        select {file_col} from {relation} group by 1
+        having count(distinct {row_col}) <> count(*)
+    """
 
 
 def q(conn: Any, sql: str, params: list[Any] | None = None) -> list[tuple[Any, ...]]:
@@ -393,14 +463,23 @@ def deep_raw(r: Reporter, conn: Any, large: bool) -> None:
           "Mỗi file: count(*) trong raw = rows_loaded của lượt nạp cuối", file_counts)
 
     def row_numbers() -> tuple[str, Any]:
-        bad = q(conn, """
-            select source_file_name from raw.yellow_tripdata group by 1
-            having min(source_row_number) <> 1 or max(source_row_number) <> count(*)
-                or sum(source_row_number) <> count(*)::hugeint * (count(*) + 1) / 2
-        """)
+        bad = q(conn, row_number_moments_sql("raw.yellow_tripdata", "source_file_name", "source_row_number"))
         return ("PASS" if not bad else "FAIL"), f"file_lỗi={[x[0] for x in bad]}"
     timed(r, "RAW-DUP-01", "source_row_number liên tục 1..N trong mỗi file", layer,
-          "Không nạp trùng, không mất dòng (min = 1, max = N, sum = N(N+1)/2)", row_numbers)
+          "Không nạp trùng, không mất dòng (min = 1, max = N, tổng = N(N+1)/2, tổng bình phương = N(N+1)(2N+1)/6)",
+          row_numbers)
+
+    if not large:
+        r.add("RAW-DUP-02", "source_row_number không trùng trong mỗi file (đếm distinct)", layer, "NOT RUN",
+              "Quét toàn bộ raw (~25 s); chạy với --include-large-scans")
+        return
+
+    def distinct_rows() -> tuple[str, Any]:
+        bad = q(conn, row_number_distinct_sql("raw.yellow_tripdata", "source_file_name", "source_row_number"))
+        return ("PASS" if not bad else "FAIL"), f"file_lỗi={[x[0] for x in bad]}"
+    timed(r, "RAW-DUP-02", "source_row_number không trùng trong mỗi file (đếm distinct)", layer,
+          "Mỗi file: count(distinct source_row_number) = count(*) (chặn chắc chắn dòng trùng bù dòng mất)",
+          distinct_rows)
 
 
 # --------------------------------------------------------------------------- deep: stage
@@ -564,25 +643,39 @@ def deep_fact(r: Reporter, conn: Any, large: bool) -> None:
 
     if not large:
         for test_id, name in [("FACT-REC-01", "Fact theo file khớp staging is_valid_for_fact"),
+                              ("FACT-DUP-01", "Fact không trùng (file, sourcerownumber)"),
                               ("FACT-REF-01", "Mọi khóa của Fact có trong Dimension")]:
             r.add(test_id, name, layer, "NOT RUN", "Quét toàn bộ staging/Fact; chạy với --include-large-scans")
         return
 
     def per_file() -> tuple[str, Any]:
         rows = q(conn, """
-            with s as (select source_file_name f, count(*) n, sum(source_row_number) rn
+            with s as (select source_file_name f, count(*) n, sum(source_row_number) rn,
+                              sum(source_row_number::hugeint * source_row_number) rq
                        from stage.stg_yellow_taxi_trips where is_valid_for_fact group by 1),
-                 t as (select sourcefilename f, count(*) n, sum(sourcerownumber) rn
+                 t as (select sourcefilename f, count(*) n, sum(sourcerownumber) rn,
+                              sum(sourcerownumber::hugeint * sourcerownumber) rq
                        from dds.facttaxitrip group by 1)
             select coalesce(s.f, t.f), s.n, t.n from s full join t on s.f = t.f
-            where s.n is distinct from t.n or s.rn is distinct from t.rn
+            where s.n is distinct from t.n or s.rn is distinct from t.rn or s.rq is distinct from t.rq
         """)
         total = q1(conn, "select count(*) from dds.facttaxitrip")
         return ("PASS" if not rows else "FAIL"), f"fact_rows={total:,}; file_lệch={rows}"
-    # So cả số dòng và tổng source_row_number theo file: bắt nạp trùng, mất dòng do join, dòng bị
-    # thay bằng dòng khác, file thiếu/thừa. Rẻ hơn nhiều so với đếm distinct (file, row) trên ~85 triệu dòng.
+    # So số dòng, tổng và tổng bình phương source_row_number theo file: bắt nạp trùng, mất dòng do
+    # join, dòng bị thay bằng dòng khác, file thiếu/thừa, kể cả một dòng trùng bù đúng một dòng mất
+    # (tổng không đổi nhưng tổng bình phương đổi). Rẻ hơn nhiều so với so khớp (file, row) trên ~85 triệu dòng.
     timed(r, "FACT-REC-01", "Fact theo file khớp staging is_valid_for_fact", layer,
-          "Mỗi file: số dòng và tổng sourcerownumber bằng staging", per_file)
+          "Mỗi file: số dòng, tổng và tổng bình phương sourcerownumber bằng staging", per_file)
+
+    def fact_distinct() -> tuple[str, Any]:
+        # Đếm cặp distinct trên cả bảng (~20-80 s tùy máy), nhanh hơn count(distinct) theo từng file trên Fact.
+        total, pairs = q(conn, """
+            select (select count(*) from dds.facttaxitrip),
+                   (select count(*) from (select distinct sourcefilename, sourcerownumber from dds.facttaxitrip))
+        """)[0]
+        return ("PASS" if total == pairs else "FAIL"), f"rows={total:,}; cặp_distinct={pairs:,}; dòng_trùng={total - pairs:,}"
+    timed(r, "FACT-DUP-01", "Fact không trùng (file, sourcerownumber)", layer,
+          "count(distinct (sourcefilename, sourcerownumber)) = count(*)", fact_distinct)
 
     def references() -> tuple[str, Any]:
         orphans = {}
@@ -678,11 +771,11 @@ def main() -> int:
     print("Số lượng: " + ", ".join(f"{k}={v}" for k, v in r.counts().items()))
     for t in r.tests:
         if t["status"] in ("FAIL", "BLOCKED"):
-            print(f"  {t['status']}: {t['test_id']} {t['name']} -> {t['actual']} {t['note']}")
+            kind = "" if t["status"] == "FAIL" else (" (bắt buộc)" if t["mandatory"] else " (không bắt buộc)")
+            print(f"  {t['status']}{kind}: {t['test_id']} {t['name']} -> {t['actual']} {t['note']}")
     print(f"JSON: {json_path.relative_to(ROOT)}")
     print(f"Markdown: {md_path.relative_to(ROOT)}")
-    c = r.counts()
-    return 1 if c["FAIL"] else (2 if c["BLOCKED"] else 0)
+    return r.exit_code()
 
 
 if __name__ == "__main__":

@@ -20,7 +20,26 @@ Chạy trong container Mage (có sẵn thư viện `duckdb` 1.5.x, cùng phiên 
 docker compose exec -T mage python /home/src/tests/run_quality_tests.py --suite deep --scope fact
 ```
 
-Mỗi lượt chạy ghi `docs/test_plans_and_logs/runs/run_<thời điểm UTC>.json` và `.md` (không commit, trừ bản mẫu). Mã thoát: `0` không có FAIL/BLOCKED, `1` có FAIL, `2` có BLOCKED. Trạng thái: `PASS`, `FAIL`, `BLOCKED` (không chạy được do điều kiện trước chưa đạt), `NOT RUN` (cần `--include-large-scans`), `NOT APPLICABLE`.
+Mỗi lượt chạy ghi `docs/test_plans_and_logs/runs/run_<thời điểm UTC>.json` và `.md` (không commit, trừ bản mẫu). Trạng thái: `PASS`, `FAIL`, `BLOCKED` (không chạy được do điều kiện trước chưa đạt), `NOT RUN` (cần `--include-large-scans`), `NOT APPLICABLE`.
+
+### Kiểm tra bắt buộc và mã thoát
+
+**Mọi kiểm tra đều bắt buộc**, trừ các mã khai báo trong `OPTIONAL_TESTS` (đầu file `tests/run_quality_tests.py`, mỗi mã kèm lý do). Kiểm tra mới thêm sau này mặc định là bắt buộc. Hiện chỉ có một kiểm tra không bắt buộc:
+
+| Mã | Lý do không bắt buộc |
+|---|---|
+| `PF-COMPOSE-01` | Chỉ kiểm tra cú pháp `docker-compose.yml` trên máy host, không liên quan đến dữ liệu |
+
+Kiểm tra bắt buộc bị `BLOCKED` (ví dụ không mở được DuckDB vì tiến trình khác đang ghi, hoặc smoke của một tầng chưa đạt nên deep không chạy được) nghĩa là **chưa chứng minh được dữ liệu đúng**, nên bị xử lý như lỗi: pipeline dừng, không xuất Parquet cho Power BI. Trước đây mọi `BLOCKED` chỉ là cảnh báo, nên lượt chạy có thể xuất dữ liệu khi QA chưa kiểm tra gì.
+
+| Mã thoát | Kết quả chung | Ý nghĩa | Pipeline `nyc_taxi_e2e` |
+|---:|---|---|---|
+| `0` | `PASS` / `PARTIAL` | Không có FAIL, không có BLOCKED (`PARTIAL`: có kiểm tra `NOT RUN` vì không bật quét lớn) | Chạy tiếp |
+| `1` | `FAIL` | Có kiểm tra FAIL | **Dừng** |
+| `2` | `WARN` | Chỉ có BLOCKED ở kiểm tra không bắt buộc | Cảnh báo `[QA WARN]`, chạy tiếp |
+| `3` | `BLOCKED` | Có kiểm tra bắt buộc bị BLOCKED (không có FAIL) | **Dừng** |
+
+Báo cáo Markdown có cột **Bắt buộc**; JSON có trường `mandatory` cho từng kiểm tra, `blocked_mandatory`, `optional_tests` và `exit_code`.
 
 **An toàn:** database mở bằng `duckdb.connect(read_only=True)`; preflight chứng minh bằng cách thử một lệnh `CREATE TABLE` và yêu cầu nó bị từ chối. Runner không gọi Mage, dbt, DDL hay DML. DuckDB chỉ cho một tiến trình ghi: nếu pipeline Mage hoặc dbt đang chạy, preflight báo `BLOCKED`.
 
@@ -40,7 +59,8 @@ Mỗi lượt chạy ghi `docs/test_plans_and_logs/runs/run_<thời điểm UTC>
 | `RAW-CMP-01` | Deep raw | Cột kiểm toán `source_file_name`, `load_datetime` NOT NULL | |
 | `RAW-REC-01/02` | Deep raw | Lượt nạp SUCCESS tự khớp; lượt nạp cuối của mỗi file không FAILED | |
 | `RAW-REC-03` | Deep raw | Số dòng raw theo file = `rows_loaded` của lượt nạp cuối | |
-| `RAW-DUP-01` | Deep raw | `source_row_number` liên tục 1..N trong mỗi file (không trùng, không mất) | |
+| `RAW-DUP-01` | Deep raw | `source_row_number` liên tục 1..N trong mỗi file: min = 1, max = N, tổng và **tổng bình phương** đúng công thức | |
+| `RAW-DUP-02` | Deep raw | `count(distinct source_row_number) = count(*)` trong mỗi file: chặn tuyệt đối dòng trùng bù dòng mất (~25-40 s) | ✔ |
 | `STG-REC-01` | Deep stage | Staging giữ đủ dòng của raw | |
 | `STG-KEY-01` | Deep stage | `location_id` của Zone Lookup duy nhất, không NULL | |
 | `STG-VAL-01` | Deep stage | Mọi cờ `is_*` không NULL; ghi nhận số dòng từng cờ | ✔ |
@@ -50,12 +70,21 @@ Mỗi lượt chạy ghi `docs/test_plans_and_logs/runs/run_<thời điểm UTC>
 | `DIM-MAP-01` | Deep dimension | Mọi mã trong staging có trong Dimension | ✔ |
 | `FACT-KEY-01` | Deep fact | Không có khóa -1 ở cả 11 khóa | |
 | `FACT-VAL-01` | Deep fact | Measure tuân thủ quy tắc `is_valid_for_fact` | |
-| `FACT-REC-01` | Deep fact | Mỗi file: số dòng và tổng `sourcerownumber` bằng staging hợp lệ | ✔ |
+| `FACT-REC-01` | Deep fact | Mỗi file: số dòng, tổng và tổng bình phương `sourcerownumber` bằng staging hợp lệ | ✔ |
+| `FACT-DUP-01` | Deep fact | Không trùng cặp (`sourcefilename`, `sourcerownumber`) trong Fact (~20-80 s) | ✔ |
 | `FACT-REF-01` | Deep fact | Không khóa mồ côi (anti join 11 Dimension) | ✔ |
 | `OLAP-REC-01` | Deep olap | Tổng chuyến, hành khách, doanh thu của 5 mart (mart giờ: từng vai trò) khớp Fact | |
 | `OLAP-KPI-01` | Deep olap | `mart_monthly_kpi` không trùng tháng, liên tục | |
 
-Một tầng chỉ chạy deep khi các bảng của nó (và tầng phụ thuộc) đã qua smoke; nếu không, ghi `BLOCKED`.
+Một tầng chỉ chạy deep khi các bảng của nó (và tầng phụ thuộc) đã qua smoke; nếu không, ghi `BLOCKED` (bắt buộc, nên pipeline dừng).
+
+**Vì sao thêm tổng bình phương (#33).** Chỉ so số dòng, min, max và tổng thì một dòng trùng có thể bù đúng một dòng mất. Ví dụ nạp trùng dòng 12 và 18 nhưng mất dòng 10 và 20: số dòng, min, max, tổng (30 = 30) đều không đổi, kiểm tra cũ vẫn PASS. Tổng bình phương thì đổi (100 + 400 = 500 so với 144 + 324 = 468). Kiểm tra này rẻ (dưới 2 giây trên ~90 triệu dòng) nên chạy ở mọi suite. Kiểm tra tuyệt đối bằng đếm distinct (`RAW-DUP-02`, `FACT-DUP-01`) tốn vài chục giây nên chỉ chạy với `qa full`. Phép chia dùng `//` (chia nguyên, HUGEINT): phép `/` của DuckDB trả DOUBLE và mất chính xác khi tổng bình phương vượt 2^53.
+
+### Kết quả 04/12/2026 sau #5 và #33
+
+- `qa full` (chạy trên máy host): **56 PASS, 0 FAIL**: thêm `RAW-DUP-02`, `FACT-DUP-01`; `PF-COMPOSE-01` PASS vì chạy ngoài container. Khoảng 2-3 phút trên máy host; lâu nhất là `RAW-DUP-02`, `FACT-DUP-01`, `STG-VAL-01`.
+- **Kiểm thử âm tính #33:** bảng thử có file A nạp trùng dòng 12, 18 và mất dòng 10, 20. Kiểm tra cũ (min/max/tổng) không phát hiện; `RAW-DUP-01` mới và `RAW-DUP-02` đều báo đúng file A.
+- **Kiểm thử âm tính #5:** `DUCKDB_PATH` trỏ tới file không tồn tại → `PF-DB-CONNECT`, `SM-ALL` BLOCKED (bắt buộc), mã thoát 3; DuckDB đang bị tiến trình khác giữ khóa ghi → mã thoát 3; không có Docker CLI, suite `static` → chỉ `PF-COMPOSE-01` BLOCKED (không bắt buộc), mã thoát 2. Block `run_quality_checks` với mã 0, 1, 2, 3, 5: dừng ở 1, 3, 5; chạy tiếp ở 0, 2.
 
 ### Kết quả 18/11/2026 (24 tháng, ~90 triệu dòng)
 
@@ -67,7 +96,7 @@ Một tầng chỉ chạy deep khi các bảng của nó (và tầng phụ thu�
 
 | Nhóm | Vị trí | Nội dung chính |
 |---|---|---|
-| Staging | `models/staging/schema.yml`, `tests/staging/` | NOT NULL kiểm toán, khóa Zone, `relationships` (warn), số dòng khớp raw, `source_row_number` liên tục |
+| Staging | `models/staging/schema.yml`, `tests/staging/` | NOT NULL kiểm toán, khóa Zone, `relationships` (warn), số dòng khớp raw, `source_row_number` liên tục (min, max, tổng, tổng bình phương) |
 | Dimension | `models/dds/dimensions/schema.yml`, `tests/dimensions/` | SK unique/not null, dòng Unknown, SCD2 hợp lệ (`assert_dim_location_scd2_valid`) |
 | Fact | `models/dds/facts/schema.yml`, `tests/facts/` | NOT NULL, `relationships` 7 khóa, số dòng theo file khớp staging |
 | OLAP | `models/olap_marts/schema.yml`, `tests/olap/` | NOT NULL, `accepted_values`, tháng KPI duy nhất, tổng mart khớp Fact |

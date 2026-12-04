@@ -8,7 +8,7 @@ Pipeline Mage `nyc_taxi_e2e` chạy toàn bộ luồng dữ liệu theo thứ t�
 | 2 | `data_exporters/export_zone_lookup.py` | Thay toàn bộ `raw.taxi_zone_lookup` | Full refresh; snapshot SCD2 ở bước 4 chỉ tạo phiên bản mới khi khu vực đổi |
 | 3 | `data_exporters/load_trips_to_raw.py` | Nạp `raw.yellow_tripdata` cho các tháng 2024–2025 **chưa** SUCCESS, và nạp lại tháng đã SUCCESS nếu TLC đã phát hành lại file | Tháng không đổi in `[SKIP]`; file thiếu tự tải từ TLC; thiếu cột bắt buộc thì FAILED (xem mục "Bảo vệ dữ liệu nguồn") |
 | 4 | `custom/run_dbt_build.py` | `dbt build`: snapshot, staging, Dimension, Fact, OLAP mart và mọi test dbt | Gọi `/opt/dbt/bin/dbt` bằng subprocess (dbt nằm trong venv riêng). Fact incremental: không có batch mới thì không nạp lại |
-| 5 | `custom/run_quality_checks.py` | Runner QA chỉ đọc (`tests/run_quality_tests.py`) | Có FAIL thì **dừng**, không xuất dữ liệu sai cho Power BI; BLOCKED chỉ cảnh báo |
+| 5 | `custom/run_quality_checks.py` | Runner QA chỉ đọc (`tests/run_quality_tests.py`) | Có FAIL hoặc kiểm tra **bắt buộc** bị BLOCKED thì **dừng**, không xuất dữ liệu cho Power BI; BLOCKED ở kiểm tra không bắt buộc chỉ cảnh báo (xem `testing.md`) |
 | 6 | `custom/export_powerbi.py` | Xuất mart + Dimension ra `data/bi/*.parquet` | Power BI: Home > Refresh |
 
 Các bước chạy tuần tự trong một lượt, nên tại mỗi thời điểm chỉ một tiến trình mở file DuckDB để ghi.
