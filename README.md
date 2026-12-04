@@ -2,7 +2,7 @@
 
 Kho dữ liệu và dashboard cho **NYC Yellow Taxi Trip Records 2024–2025** (24 file Parquet, khoảng 90 triệu chuyến đi). Dữ liệu đi qua một pipeline ELT chạy theo lịch: Mage nạp file nguồn vào DuckDB, dbt dựng Staging, Dimension/Fact (Star Schema) và OLAP mart, cuối cùng Power BI đọc mart đã xuất ra Parquet.
 
-Tình trạng chi tiết và nhật ký thay đổi: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
+Repository: <https://github.com/nguyenanhtuan2702/NYC_TAXI>. Hướng dẫn chạy từng bước: [HUONG_DAN_CHAY.md](HUONG_DAN_CHAY.md).
 
 ## Kiến trúc
 
@@ -30,7 +30,6 @@ Toàn bộ chuỗi trên là pipeline Mage `nyc_taxi_e2e`, chạy tự động 0
 | Transform, test | dbt-core 1.12 + dbt-duckdb 1.11 (venv riêng `/opt/dbt` trong container) | Staging, snapshot SCD2, Dimension/Fact, OLAP mart, 98 test |
 | Kiểm tra chất lượng | `tests/run_quality_tests.py` (chỉ đọc) | Đối chiếu xuyên tầng `raw → stage → dds → olap` |
 | Báo cáo | Power BI Desktop | Đọc Parquet do pipeline xuất; template `.pbit` trong repo |
-| CI | GitHub Actions | Cú pháp Python, `docker compose config`, `dbt parse` |
 
 ## Kết quả
 
@@ -55,8 +54,8 @@ Không cần cài Python, dbt hay DuckDB trên máy: mọi thứ chạy trong co
 ## Bắt đầu nhanh
 
 ```powershell
-git clone https://github.com/thinhdao-77/NYC_TAXI_DataPipeline.git
-Set-Location NYC_TAXI_DataPipeline
+git clone https://github.com/nguyenanhtuan2702/NYC_TAXI.git
+Set-Location NYC_TAXI
 
 .\tasks.ps1 up          # build image, khởi động Mage (http://localhost:6789)
 .\tasks.ps1 e2e         # nạp 24 tháng -> dbt build -> QA -> xuất Parquet cho Power BI
@@ -101,7 +100,7 @@ DuckDB chỉ cho một tiến trình ghi: không chạy pipeline Mage và `dbt b
 
 ```text
 .
-├── .github/workflows/        # ci.yml (kiểm tra khi push), auto-pr.yml (tự mở PR vào main)
+├── README.md, HUONG_DAN_CHAY.md
 ├── Dockerfile, docker-compose.yml, requirements.txt, requirements-dbt.txt
 ├── tasks.ps1                 # lệnh thường dùng
 ├── data/
@@ -115,14 +114,14 @@ DuckDB chỉ cho một tiến trình ghi: không chạy pipeline Mage và `dbt b
 │   └── profiling/            # truy vấn đo lỗi dữ liệu nguồn
 ├── tests/run_quality_tests.py
 ├── powerbi/                  # scripts/, queries/ (Power Query), dax/, map_shapes/, theme/, dashboard/*.pbit
-└── docs/                     # PROJECT_STATUS.md, guides/, data_modeling/, test_plans_and_logs/
+└── docs/                     # guides/, data_modeling/, test_plans_and_logs/
 ```
 
 Không commit: `data/raw`, `data/warehouse`, `data/bi`, `.env`, file `.pbix` (khoảng 125 MB, có dữ liệu).
 
 ## Quy trình Git
 
-Repo cá nhân, một người phát triển: tạo nhánh từ `main` mới nhất → commit → push → `auto-pr.yml` tự mở Pull Request vào `main` → CI chạy theo `push` → merge. Repo tự xóa nhánh remote sau khi merge.
+Mọi thay đổi đưa lên repo [nguyenanhtuan2702/NYC_TAXI](https://github.com/nguyenanhtuan2702/NYC_TAXI): tạo nhánh từ `main` mới nhất → commit → push → mở Pull Request vào `main` trên GitHub → merge.
 
 ```powershell
 git checkout main; git pull --ff-only
