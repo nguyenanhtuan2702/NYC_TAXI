@@ -16,7 +16,7 @@ models:
         data_tests: [unique, not_null]
 
   - name: dim_location
-    description: "Taxi Zone, SCD Type 2 (từ snapshot snap_taxi_zone_lookup). LocationSK = LocationID * 100 + VersionNo; -1 = Unknown. Khoảng hiệu lực [ValidFrom, ValidTo); tính hợp lệ của các phiên bản kiểm tra bằng tests/dimensions/assert_dim_location_scd2_valid.sql."
+    description: "Taxi Zone, SCD Type 2 (từ snapshot snap_taxi_zone_lookup). LocationSK = LocationID * 100 + VersionNo; -1 = Unknown (khóa mồ côi), -2 = Missing code (mã NULL), -3 = Unmapped code (mã không có trong lookup). IsOnMap = khu vực có hình trên bản đồ (chỉ 1-263). Khoảng hiệu lực [ValidFrom, ValidTo); tính hợp lệ của các phiên bản kiểm tra bằng tests/dimensions/assert_dim_location_scd2_valid.sql."
     columns:
       - name: locationsk
         data_tests: [unique, not_null]
@@ -30,9 +30,11 @@ models:
         data_tests: [not_null]
       - name: iscurrent
         data_tests: [not_null]
+      - name: isonmap
+        data_tests: [not_null]
 
   - name: dim_vendor
-    description: "Nhà cung cấp. VendorSK = VendorID; mã ngoài 1/2 gắn nhãn Unknown."
+    description: "Nhà cung cấp theo từ điển TLC 2025 (1 Creative Mobile Technologies, 2 Curb Mobility, 6 Myle Technologies, 7 Helix). VendorSK = VendorID; -1 = Unknown (khóa mồ côi), -2 = Missing code (mã NULL), mã lạ = Unmapped code."
     columns:
       - name: vendorsk
         data_tests: [unique, not_null]
@@ -40,7 +42,7 @@ models:
         data_tests: [unique, not_null]
 
   - name: dim_payment_type
-    description: "Hình thức thanh toán. PaymentTypeSK = PaymentTypeID; mã 0 gắn nhãn Unknown."
+    description: "Hình thức thanh toán. PaymentTypeSK = PaymentTypeID; 0 = Flex Fare, 5 = Unknown (theo TLC); -1 = Unknown (khóa mồ côi), -2 = Missing code (mã NULL), mã lạ = Unmapped code."
     columns:
       - name: paymenttypesk
         data_tests: [unique, not_null]
@@ -48,7 +50,7 @@ models:
         data_tests: [unique, not_null]
 
   - name: dim_rate_code
-    description: "Mã giá cước. NULL được quy về 99 (Unknown). RateCodeSK = RateCodeID."
+    description: "Mã giá cước. RateCodeSK = RateCodeID; 99 = Unknown (theo TLC); -1 = Unknown (khóa mồ côi), -2 = Missing code (mã NULL, không còn quy về 99), mã lạ = Unmapped code."
     columns:
       - name: ratecodesk
         data_tests: [unique, not_null]

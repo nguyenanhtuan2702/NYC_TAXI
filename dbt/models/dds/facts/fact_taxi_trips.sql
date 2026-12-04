@@ -32,6 +32,12 @@ WITH distance_bounds AS (
         COALESCE(LEAD(mindistance) OVER (ORDER BY mindistance), 1e12) AS upper_bound
     FROM {{ ref('dim_distance_group') }}
     WHERE distancegroupsk > 0
+),
+
+location_ids AS (
+    SELECT DISTINCT locationid
+    FROM {{ ref('dim_location') }}
+    WHERE locationid > 0
 )
 
 SELECT
@@ -39,11 +45,27 @@ SELECT
     COALESCE(d_do.datesk, -1)                  AS dropoffdatesk,
     COALESCE(t_pu.timesk, -1)                  AS pickuptimesk,
     COALESCE(t_do.timesk, -1)                  AS dropofftimesk,
-    COALESCE(l_pu.locationsk, -1)              AS pickuplocationsk,
-    COALESCE(l_do.locationsk, -1)              AS dropofflocationsk,
-    COALESCE(v.vendorsk, -1)                   AS vendorsk,
-    COALESCE(p.paymenttypesk, -1)              AS paymenttypesk,
-    COALESCE(r.ratecodesk, -1)                 AS ratecodesk,
+    -- #30: mã NULL -> -2 (Missing code); mã khu vực không có trong lookup và mã nguồn âm -> -3
+    -- (Unmapped code); -1 (Unknown) chỉ còn cho khóa mồ côi thật, QA FACT-KEY-01 đòi 0 dòng.
+    -- Mã lạ không âm của vendor/payment/rate code có dòng riêng (nhãn Unmapped code) trong Dimension.
+    -- Các phép nối chỉ khớp dòng Dimension có SK/mã >= 0: mã nguồn -1, -2 không khớp nhầm dòng đặc biệt.
+    CASE WHEN stg.pu_location_id IS NULL THEN -2
+         WHEN l_pu.locationsk IS NOT NULL THEN l_pu.locationsk
+         WHEN k_pu.locationid IS NULL THEN -3
+         ELSE -1 END                           AS pickuplocationsk,
+    CASE WHEN stg.do_location_id IS NULL THEN -2
+         WHEN l_do.locationsk IS NOT NULL THEN l_do.locationsk
+         WHEN k_do.locationid IS NULL THEN -3
+         ELSE -1 END                           AS dropofflocationsk,
+    CASE WHEN stg.vendor_id IS NULL THEN -2 WHEN stg.vendor_id < 0 THEN -3
+         ELSE COALESCE(v.vendorsk, -1) END
+                                               AS vendorsk,
+    CASE WHEN stg.payment_type IS NULL THEN -2 WHEN stg.payment_type < 0 THEN -3
+         ELSE COALESCE(p.paymenttypesk, -1) END
+                                               AS paymenttypesk,
+    CASE WHEN stg.ratecode_id IS NULL THEN -2 WHEN stg.ratecode_id < 0 THEN -3
+         ELSE COALESCE(r.ratecodesk, -1) END
+                                               AS ratecodesk,
     COALESCE(pg.passengergroupsk, -1)          AS passengergroupsk,
     COALESCE(dg.distancegroupsk, -1)           AS distancegroupsk,
 
@@ -88,21 +110,34 @@ LEFT JOIN {{ ref('dim_time') }} t_do
 -- Dòng Fact đã nạp giữ nguyên SK phiên bản cũ khi khu vực đổi; chuyến nạp sau dùng phiên bản mới.
 LEFT JOIN {{ ref('dim_location') }} l_pu 
     ON l_pu.locationid = stg.pu_location_id
+   AND l_pu.locationid > 0
    AND stg.tpep_pickup_datetime >= l_pu.validfrom
    AND stg.tpep_pickup_datetime <  l_pu.validto
 LEFT JOIN {{ ref('dim_location') }} l_do 
     ON l_do.locationid = stg.do_location_id
+   AND l_do.locationid > 0
    AND stg.tpep_dropoff_datetime >= l_do.validfrom
    AND stg.tpep_dropoff_datetime <  l_do.validto
 
+-- #30: mã khu vực có trong lookup không (bất kể phiên bản) để tách -3 Unmapped code khỏi -1.
+-- Dùng LEFT JOIN với danh sách mã (~265 dòng) thay vì NOT EXISTS tương quan: NOT EXISTS làm full
+-- refresh Fact từ ~2 phút lên hơn 15 phút.
+LEFT JOIN location_ids k_pu
+    ON k_pu.locationid = stg.pu_location_id
+LEFT JOIN location_ids k_do
+    ON k_do.locationid = stg.do_location_id
+
 LEFT JOIN {{ ref('dim_vendor') }} v 
     ON v.vendorid = stg.vendor_id
+   AND v.vendorsk >= 0
 
 LEFT JOIN {{ ref('dim_payment_type') }} p 
     ON p.paymenttypeid = stg.payment_type
+   AND p.paymenttypesk >= 0
 
 LEFT JOIN {{ ref('dim_rate_code') }} r 
-    ON r.ratecodeid = COALESCE(stg.ratecode_id, 99)
+    ON r.ratecodeid = stg.ratecode_id
+   AND r.ratecodesk >= 0
 
 LEFT JOIN {{ ref('dim_passenger_group') }} pg 
     ON COALESCE(stg.passenger_count, 0) BETWEEN pg.minpassengers AND pg.maxpassengers

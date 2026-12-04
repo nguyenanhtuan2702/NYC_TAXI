@@ -17,10 +17,10 @@ Mỗi Dimension là `materialized: table`: mỗi lần build tạo lại bảng,
 |---|---|---|---|
 | `dim_date` | `dds.dimdate` | `YYYYMMDD` | sinh 2024-01-01 → 2026-01-31 |
 | `dim_time` | `dds.dimtime` | `hour*100 + minute` | sinh 24 × 60 phút |
-| `dim_location` | `dds.dimlocation` | `LocationID*100 + VersionNo` | snapshot Zone Lookup (SCD Type 2) |
-| `dim_vendor` | `dds.dimvendor` | = `VendorID` | mã có trong chuyến đi; ngoài 1/2 → nhãn Unknown |
-| `dim_payment_type` | `dds.dimpaymenttype` | = `PaymentTypeID` | mã có trong chuyến đi; mã 0 → nhãn Unknown |
-| `dim_rate_code` | `dds.dimratecode` | = `RateCodeID` | mã có trong chuyến đi; NULL → 99 Unknown |
+| `dim_location` | `dds.dimlocation` | `LocationID*100 + VersionNo` | snapshot Zone Lookup (SCD Type 2); `IsOnMap` = có hình trên bản đồ (1–263) |
+| `dim_vendor` | `dds.dimvendor` | = `VendorID` | từ điển TLC 2025 (1, 2, 6, 7) + mã có trong chuyến đi; mã lạ → Unmapped code |
+| `dim_payment_type` | `dds.dimpaymenttype` | = `PaymentTypeID` | mã có trong chuyến đi; 0 → Flex Fare; mã lạ → Unmapped code |
+| `dim_rate_code` | `dds.dimratecode` | = `RateCodeID` | mã có trong chuyến đi; 99 → Unknown; NULL → -2 Missing code |
 | `dim_passenger_group` | `dds.dimpassengergroup` | 0..3 | tĩnh |
 | `dim_distance_group` | `dds.dimdistancegroup` | 1..3 | tĩnh |
 
@@ -40,21 +40,35 @@ Fact tra nhóm cự ly theo khoảng nửa mở `[mindistance, mindistance của
 
 `DimDate` chạy tới 2026-01-31 vì 759 chuyến đón cuối 2025 trả khách trong tháng 01/2026 (muộn nhất 05/01/2026). Không có chuyến nào **đón** trong năm 2026.
 
-## Hai lớp Unknown
+## Tách các trường hợp Unknown (#30)
 
-**Lớp 1, mã có thật nhưng ngoài danh mục.** Giá trị tồn tại trong nguồn nhưng không thuộc danh mục TLC (ví dụ `vendor_id` 6, 7; `payment_type` 0) vẫn có một dòng Dimension với mã gốc, chỉ có tên chuẩn hóa thành `Unknown`. Fact join bình thường theo mã.
+Trước #30, ba trường hợp khác nhau cùng mang nhãn `Unknown`: thiếu mã, mã chưa ánh xạ và khu vực ngoài vùng bản đồ. Giờ mỗi trường hợp có nhãn riêng:
+
+| Trường hợp | Dòng Dimension | Nhãn | Fact gán |
+|---|---|---|---|
+| Mã có trong từ điển TLC | SK = mã gốc | tên theo TLC 2025: vendor 1 Creative Mobile Technologies, 2 Curb Mobility, 6 Myle Technologies, 7 Helix; payment 0 Flex Fare, 5 Unknown; ratecode 99 Unknown (chính TLC ghi "không rõ") | join theo mã |
+| Mã không âm có trong nguồn nhưng ngoài từ điển | SK = mã gốc | `Unmapped code` | join theo mã |
+| Mã nguồn âm (vd -1, -2: trùng SK đặc biệt) | SK = -3 (vendor, payment, ratecode, location) | `Unmapped code` | `-3` |
+| Mã khu vực không có trong Zone Lookup | SK = -3 | `Unmapped code` | `-3` |
+| Mã NULL trong nguồn | SK = -2 (vendor, payment, ratecode, location) | `Missing code` | `-2` |
+| Khóa mồ côi (lỗi tích hợp) | SK = -1 (mọi Dimension) | `Unknown` | `COALESCE(sk, -1)` |
+| Khu vực ngoài vùng bản đồ | 264 (Unknown), 265 (Outside of NYC) giữ tên của Zone Lookup | `IsOnMap = false` | join theo mã |
 
 ```sql
 case vendor_id
     when 1 then 'Creative Mobile Technologies'
-    when 2 then 'VeriFone Inc.'
-    else 'Unknown'
+    when 2 then 'Curb Mobility'
+    when 6 then 'Myle Technologies'
+    when 7 then 'Helix'
+    else 'Unmapped code'
 end as vendorname
 ```
 
-**Lớp 2, dòng SK = -1.** Mọi Dimension có một dòng `SK = -1` (`Unknown`). Fact dùng `LEFT JOIN` + `COALESCE(sk, -1)`, nên chuyến đi có mã không khớp Dimension nào vẫn được giữ, không mất doanh thu. Test `assert_unknown_member_exists` kiểm tra dòng này ở cả 8 bảng.
+`ratecode_id` NULL không còn bị quy về 99: 13,5 triệu chuyến Flex Fare (mã giá NULL) giờ là `Missing code`, tách khỏi 1,27 triệu chuyến mã 99.
 
-Hiện tại Fact có **0 dòng mang khóa -1** ở cả 11 khóa.
+Phép nối của Fact chỉ khớp dòng Dimension có SK/mã ≥ 0, nên mã nguồn -1, -2 không bao giờ rơi nhầm vào `Unknown`/`Missing code`; `Missing code` chỉ dành cho NULL. Unit test `ut_fact_unknown_split` (`dbt/models/dds/facts/schema.yml`) kiểm tra NULL, -1, -2, mã dương lạ và mã hợp lệ cho cả 5 khóa.
+
+Dòng `SK = -1` vẫn có ở cả 8 Dimension; Fact phải có **0 dòng mang khóa -1** ở cả 11 khóa (QA `FACT-KEY-01`). Test `assert_unknown_member_exists` kiểm tra dòng -1 ở mọi Dimension, dòng -2 và -3 ở DimVendor, DimPaymentType, DimRateCode, DimLocation.
 
 ## DimLocation: SCD Type 2
 
@@ -64,16 +78,16 @@ Hiện tại Fact có **0 dòng mang khóa -1** ở cả 11 khóa.
 - **Giới hạn:** `ValidFrom` của phiên bản mới là thời điểm chạy snapshot, không phải ngày TLC đổi khu vực (nguồn không có ngày hiệu lực).
 - **Test:** `dbt/tests/dimensions/assert_dim_location_scd2_valid.sql` (một bản hiện hành mỗi `LocationID`, các phiên bản nối liền nhau).
 
-## Kết quả (18/11/2026, 24 tháng)
+## Kết quả (04/12/2026 sau #30, 24 tháng)
 
 | Bảng | Số dòng |
 |---|---:|
 | `dimdate` | 763 (762 ngày + Unknown) |
 | `dimtime` | 1.441 |
-| `dimlocation` | 266 |
-| `dimvendor` | 5 |
-| `dimpaymenttype` | 7 |
-| `dimratecode` | 8 |
+| `dimlocation` | 268 (265 khu vực + −1, −2, −3) |
+| `dimvendor` | 7 |
+| `dimpaymenttype` | 9 |
+| `dimratecode` | 10 |
 | `dimpassengergroup` | 5 |
 | `dimdistancegroup` | 4 |
 
