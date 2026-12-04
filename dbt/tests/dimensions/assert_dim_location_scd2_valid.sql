@@ -2,7 +2,12 @@
 --   1. đúng một phiên bản hiện hành (IsCurrent) và phiên bản đó có ValidTo = 9999-12-31;
 --   2. các phiên bản nối liền, không chồng lấn: ValidTo của phiên bản trước = ValidFrom của phiên bản sau;
 --   3. phiên bản đầu tiên bắt đầu từ 1900-01-01 (phủ mọi chuyến đi trong quá khứ);
---   4. VersionNo liên tục 1..N.
+--   4. VersionNo liên tục 1..N;
+--   5. (#37) VersionNo tối đa 99: LocationSK = LocationID * 100 + VersionNo, mỗi ID có dải 01..99.
+--      Phiên bản 100 của zone 132 ra 13300 (chưa trùng vì không có phiên bản 0) nhưng đã lấn sang dải
+--      của zone 133; phiên bản 101 ra 13301 thì trùng thật với phiên bản 1 của zone 133. Test chặn từ
+--      phiên bản 100 để mỗi SK luôn đọc ngược được LocationID. Cần hơn 99 phiên bản thì đổi hệ số 100
+--      (và full refresh Fact).
 -- Test PASS khi truy vấn không trả về dòng nào.
 with v as (
     select
@@ -40,3 +45,8 @@ union all
 select locationid, 'VersionNo không liên tục'
 from v
 where versionno <> expected_versionno
+
+union all
+select locationid, 'VersionNo vượt 99: LocationSK lấn sang dải của LocationID kế tiếp (từ phiên bản 101 là trùng khóa)'
+from v
+where locationid > 0 and versionno > 99

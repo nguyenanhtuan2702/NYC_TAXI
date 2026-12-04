@@ -113,7 +113,7 @@ Giữ **mọi cột** của `raw.yellow_tripdata` (`store_and_fwd_flag` được
 | `dimpaymenttype` | 9 | `paymenttypesk` = `paymenttypeid` | `paymenttypeid` | `paymenttypename` |
 | `dimratecode` | 10 | `ratecodesk` = `ratecodeid` | `ratecodeid` | `ratecodename` |
 | `dimpassengergroup` | 5 | `passengergroupsk` | `passengergroupcode` | `passengergroupname`, `minpassengers`, `maxpassengers` |
-| `dimdistancegroup` | 4 | `distancegroupsk` | `distancegroupcode` | `distancegroupname`, `mindistance`, `maxdistance` DECIMAL(10,4) |
+| `dimdistancegroup` | 4 | `distancegroupsk` | `distancegroupcode` | `distancegroupname`, `mindistance`, `maxdistance` DECIMAL(10,4), `mininclusive`, `maxinclusive` BOOLEAN (mốc có thuộc nhóm không) |
 
 **Phạm vi và giá trị:**
 

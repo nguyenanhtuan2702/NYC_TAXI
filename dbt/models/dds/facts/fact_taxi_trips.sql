@@ -2,10 +2,16 @@
 -- Incremental delete+insert theo file nguồn: lượt chạy sau chỉ lấy batch mới hơn batch lớn nhất
 -- đã có trong Fact; nếu một file được nạp lại (batch mới), toàn bộ dòng cũ của file đó bị xóa rồi
 -- chèn lại, nên Fact không bị trùng.
--- delete+insert chỉ xóa file có mặt trong lô mới, nên pre_hook dọn thêm các file đã bị xóa khỏi raw.
--- So với raw (~0,5 s) thay vì staging is_valid_for_fact (~49 s cho DELETE ... NOT IN trên view).
--- Trường hợp hiếm còn lại (nạp lại một file mà mọi dòng đều không hợp lệ) do test
--- assert_fact_matches_staging chặn: sửa bằng `dbt build --full-refresh -s fact_taxi_trips`.
+-- #4: delete+insert chỉ xóa được file CÓ dòng trong lô mới. File nạp lại mà 0 dòng hợp lệ (hoặc file
+-- bị xóa khỏi raw) sẽ không có dòng nào trong lô mới nên dòng cũ còn sót. pre_hook vì vậy xóa mọi
+-- dòng Fact có cặp (file, batch) không còn trong raw: raw giữ đúng một batch cho mỗi file (loader
+-- DELETE + INSERT theo file), nên batch cũ của file nạp lại và file đã xóa đều bị dọn, kể cả tập rỗng.
+-- Cặp (file, batch) của raw chỉ ~24 dòng; so với raw (~0,5 s) thay vì staging is_valid_for_fact
+-- (~49 s cho DELETE ... NOT IN trên view).
+-- Sau pre_hook, MAX(batchid) của Fact có thể giảm; lô mới khi đó lấy lại cả vài file đã có, và
+-- delete+insert thay chúng bằng chính các dòng đó (đúng, chỉ tốn thêm thời gian).
+-- Đổi Rule (seed dq_rules) không đổi batch nên không tự cập nhật Fact: chạy
+-- `dbt build --full-refresh -s fact_taxi_trips+` sau khi đổi Rule.
 {{
     config(
         materialized='incremental',
@@ -14,24 +20,35 @@
         schema='dds',
         alias='facttaxitrip',
         pre_hook="{% if is_incremental() %}
-            delete from {{ this }} where sourcefilename not in (
-                select distinct source_file_name from {{ source('raw', 'yellow_tripdata') }})
+            delete from {{ this }} f where not exists (
+                select 1
+                from (select distinct source_file_name, batch_id
+                      from {{ source('raw', 'yellow_tripdata') }}) r
+                where r.source_file_name = f.sourcefilename and r.batch_id = f.batchid)
             {% endif %}"
     )
 }}
 
--- Nhóm cự ly tra theo khoảng nửa mở [mốc dưới, mốc dưới của nhóm kế tiếp): không còn khe hở giữa
--- các nhóm như khi dùng BETWEEN min/max (1.9999 -> 2.0000, 5.0000 -> 5.0001). Kết quả giữ nguyên
--- với dữ liệu 2 chữ số thập phân (2.00 thuộc 2-5 miles, 5.00 thuộc 2-5 miles, 5.01 thuộc Over 5).
--- Mốc trên của nhóm cuối là 1e12 thay cho NULL: điều kiện `OR upper_bound IS NULL` làm DuckDB
+-- Nhóm cự ly tra theo khoảng nửa mở [mốc dưới, mốc dưới của nhóm kế tiếp) trên số double.
+-- #37: mốc dưới không thuộc nhóm (LONG: > 5) được đẩy lên nextafter(5) = số double nhỏ nhất > 5, nên
+-- 5,00 thuộc MEDIUM, 5,00005 thuộc LONG, không còn khe 5,0000 -> 5,0001 như khi mốc là 5,0001.
+-- Mốc trên của nhóm cuối là +infinity (mọi giá trị > 5 đều vào LONG) thay cho NULL: điều kiện `OR upper_bound IS NULL` làm DuckDB
 -- không đẩy được bộ lọc incremental xuống trước join (bước Fact từ ~1 s lên ~50 s).
-WITH distance_bounds AS (
+WITH distance_lower AS (
     SELECT
         distancegroupsk,
-        mindistance AS lower_bound,
-        COALESCE(LEAD(mindistance) OVER (ORDER BY mindistance), 1e12) AS upper_bound
+        CASE WHEN mininclusive THEN mindistance::DOUBLE
+             ELSE nextafter(mindistance::DOUBLE, 'infinity'::DOUBLE) END AS lower_bound
     FROM {{ ref('dim_distance_group') }}
     WHERE distancegroupsk > 0
+),
+
+distance_bounds AS (
+    SELECT
+        distancegroupsk,
+        lower_bound,
+        COALESCE(LEAD(lower_bound) OVER (ORDER BY lower_bound), 'infinity'::DOUBLE) AS upper_bound
+    FROM distance_lower
 ),
 
 location_ids AS (

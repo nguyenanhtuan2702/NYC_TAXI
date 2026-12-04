@@ -34,9 +34,14 @@ Nhãn hiển thị (tên nhóm, tên hãng...) bằng tiếng Anh vì dashboard 
 |---|---|---|
 | `dimpassengergroup` | `NONE` (SK 0) | `passenger_count` NULL hoặc 0 (chủ yếu chuyến Flex Fare); Fact join bằng `coalesce(passenger_count, 0)` |
 | | `SINGLE` (1), `SMALL` (2), `LARGE` (3) | 1; 2–4; 5–9999 |
-| `dimdistancegroup` | `SHORT` (1), `MEDIUM` (2), `LONG` (3) | `mindistance` 0 / 2 / 5,0001 (miles, `NUMERIC(10,4)`) |
+| `dimdistancegroup` | `SHORT` (1), `MEDIUM` (2), `LONG` (3) | `[0, 2)` / `[2, 5]` / `(5, +∞)` miles (Fact dùng trần `+infinity`) |
 
-Fact tra nhóm cự ly theo khoảng nửa mở `[mindistance, mindistance của nhóm kế tiếp)`, không dùng `BETWEEN mindistance AND maxdistance`, nên không có khe hở giữa 1,9999 và 2,0 hay 5,0 và 5,0001. Cột `maxdistance` chỉ để hiển thị.
+**Biên nhóm cự ly (#37):** thêm hai cột `mininclusive`, `maxinclusive` để ghi rõ mỗi mốc có tính vào nhóm hay không:
+- `mindistance` của LONG là 5 (trước đây 5,0001), kèm `mininclusive = false`;
+- Fact tra theo cận dưới (`nextafter` cho cận mở), nên không còn khe hở giữa 5 và 5,0001;
+- dữ liệu thật có tối đa 2 chữ số thập phân: 0 chuyến rơi vào khe cũ, kết quả nhóm không đổi.
+
+Không dùng `BETWEEN mindistance AND maxdistance` vì cách đó tạo khe giữa các nhóm.
 
 `DimDate` chạy tới 2026-01-31 vì 759 chuyến đón cuối 2025 trả khách trong tháng 01/2026 (muộn nhất 05/01/2026). Không có chuyến nào **đón** trong năm 2026.
 
@@ -75,8 +80,17 @@ Dòng `SK = -1` vẫn có ở cả 8 Dimension; Fact phải có **0 dòng mang k
 - **Nguồn:** snapshot `snapshots.snap_taxi_zone_lookup` (`dbt/snapshots/snap_taxi_zone_lookup.yml`, `strategy: check` trên `borough`, `zone`, `service_zone`).
 - **Mỗi phiên bản một dòng:** `LocationSK = LocationID*100 + VersionNo` (vd 13201), `ValidFrom` (phiên bản 1 = 1900-01-01), `ValidTo` (hiện hành = 9999-12-31), `IsCurrent`.
 - **Fact tra khóa** theo `LocationID` và giờ đón/trả nằm trong `[ValidFrom, ValidTo)`. Khi khu vực đổi tên, chuyến đã nạp vẫn giữ phiên bản cũ.
-- **Giới hạn:** `ValidFrom` của phiên bản mới là thời điểm chạy snapshot, không phải ngày TLC đổi khu vực (nguồn không có ngày hiệu lực).
-- **Test:** `dbt/tests/dimensions/assert_dim_location_scd2_valid.sql` (một bản hiện hành mỗi `LocationID`, các phiên bản nối liền nhau).
+- **Chính sách hiệu lực (#37):** `ValidFrom` của phiên bản mới là thời điểm chạy snapshot, không phải ngày TLC đổi khu vực (nguồn không có ngày hiệu lực). Chuyến đón trước thời điểm đó vẫn gắn phiên bản cũ, kể cả khi `--full-refresh`.
+- **Khu vực bị xóa khỏi nguồn (#37):** snapshot dùng `hard_deletes: ignore`, nên phiên bản hiện hành được giữ nguyên (không đóng). Chuyến về sau có ID đó vẫn tra được khóa.
+- **Giới hạn 99 phiên bản (#37):** `LocationSK = LocationID*100 + VersionNo`, mỗi ID có dải 01..99. Phiên bản 100 của zone 132 ra 13300 (lấn sang dải của zone 133, chưa trùng). Phiên bản 101 ra 13301, trùng với zone 133 phiên bản 1. Test scd2 FAIL ngay khi có `VersionNo > 99`.
+- **Test:** `dbt/tests/dimensions/assert_dim_location_scd2_valid.sql` kiểm tra:
+  - mỗi `LocationID` có đúng một bản hiện hành;
+  - các phiên bản nối liền nhau;
+  - `VersionNo ≤ 99`.
+- **Kịch bản đổi zone (#34)** trong `tests/test_dbt_scenarios.py`: đổi tên zone 132 rồi chạy snapshot, kết quả:
+  - 13201 đóng đúng lúc 13202 mở, 13202 hiện hành tới 9999-12-31;
+  - chuyến cũ giữ 13201, kể cả khi full refresh;
+  - thời điểm sau khi đổi tra ra 13202.
 
 ## Kết quả (04/12/2026 sau #30, 24 tháng)
 
