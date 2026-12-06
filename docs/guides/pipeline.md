@@ -13,7 +13,7 @@ Pipeline Mage `nyc_taxi_e2e` chạy toàn bộ luồng dữ liệu theo thứ t�
 
 Các bước chạy tuần tự trong một lượt, nên tại mỗi thời điểm chỉ một tiến trình mở file DuckDB để ghi.
 
-**Vì sao bước 4 là block custom, không phải block dbt của Mage.** Block dbt của Mage chạy bản dbt cài sẵn trong môi trường Python của Mage. Trong image Mage 0.9.79 đó là dbt-core **1.8.7** + dbt-duckdb **1.8.4** (kiểm tra bằng `pip list` trong container). Project dùng dbt-core **1.12.7** + dbt-duckdb **1.11.1** trong venv `/opt/dbt`:
+**Vì sao bước 4 là block custom, không phải block dbt của Mage.** Block dbt của Mage chạy bản dbt cài sẵn trong môi trường Python của Mage. Trong image Mage 0.9.79 đó là dbt-core **1.8.7** + dbt-duckdb **1.8.4** (kiểm tra bằng `pip list` trong container). Project dùng dbt-core **1.12.8** + dbt-duckdb **1.11.1** trong venv `/opt/dbt`:
 - **Snapshot không chạy được:** `dbt/snapshots/snap_taxi_zone_lookup.yml` khai báo snapshot bằng YAML (`relation:`, `hard_deletes:`), cú pháp chỉ có từ dbt 1.9. Với dbt 1.8, snapshot này (nguồn của `dim_location` SCD2) không chạy.
 - **Không nâng được dbt trong Mage:** nâng dbt trong môi trường Mage lên 1.12 cần `click>=8.3`, làm hỏng CLI của Mage (`typer 0.9`, `click 8.1`). Đây là lý do dbt được tách ra venv riêng.
 - **Hai phiên bản dùng chung một project:** chạy song song hai phiên bản dbt trên cùng `dbt/target` dễ làm hỏng `partial_parse` / `manifest.json`.
