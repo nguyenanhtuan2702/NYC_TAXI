@@ -81,7 +81,7 @@ Nguyên tắc: **staging không xóa dòng nào**. Mỗi loại dị thường t
 
 ### 2.1. Dị thường bị loại khỏi Fact
 
-Điều kiện giữ dòng (`is_valid_for_fact`): giờ trả **sau** giờ đón, giờ đón trong `[2024-01-01, 2026-01-01)`, `fare_amount`, `total_amount`, `trip_distance` không âm.
+Điều kiện giữ dòng (`is_valid_for_fact`): giờ trả **sau** giờ đón, giờ đón trong `[2024-01-01, 2026-01-01)`, `fare_amount`, `total_amount`, `trip_distance` không âm và không NULL. Mỗi điều kiện là một Rule `EXCLUDE_FROM_FACT` có cờ riêng (#19), nên mọi dòng bị loại đều biết lý do.
 
 | # | Dị thường | Quy tắc (cờ staging) | Số dòng vi phạm | Số dòng bị loại thật* | Lý do loại |
 |---|---|---|---:|---:|---|
@@ -89,7 +89,8 @@ Nguyên tắc: **staging không xóa dòng nào**. Mỗi loại dị thường t
 | 2 | Giờ trả trước giờ đón | `is_dropoff_before_pickup` | 3.810 | **3.810** | Thời lượng âm, không tính được vận tốc, thời gian |
 | 3 | Giờ trả bằng giờ đón (thời lượng 0) | `is_zero_duration` | 556.004 | **556.004** | Chuyến không có thật hoặc bị hủy; thời lượng 0 làm vận tốc vô hạn. 536.131 dòng (96%) là **toàn bộ** chuyến của vendor 7 (Helix, xuất hiện từ 12/2024): hãng này ghi giờ trả trùng giờ đón |
 | 4 | Tiền âm (`fare` hoặc `total` < 0) | `is_negative_amount` | 3.587.479 | **3.587.203** | Giao dịch hoàn tiền, điều chỉnh, không phải doanh thu chuyến đi. 100% thuộc vendor 2; năm 2025 tập trung ở Flex Fare (2,05 triệu dòng) |
-| 5 | Quãng đường âm | `trip_distance < 0` | 0 | 0 | Không gặp trong 24 tháng; quy tắc vẫn giữ để chặn |
+| 5 | Quãng đường âm | `is_distance_negative` (DQ16) | 0 | 0 | Không gặp trong 24 tháng; quy tắc vẫn giữ để chặn |
+| 5b | Thiếu giá trị bắt buộc (giờ đón, giờ trả, `fare`, `total`, quãng đường NULL) | `is_required_value_missing` (DQ15) | 0 | 0 | Không gặp trong 24 tháng (đo 06/12/2026: 0 NULL ở cả 5 cột); trước #19 các dòng này bị loại mà không cờ nào bật |
 | | **Tổng bị loại** | `not is_valid_for_fact` | | **4.147.076 (4,61%)** | |
 
 \* Số dòng bị loại thật đếm theo thứ tự ưu tiên của bảng (mỗi dòng chỉ tính cho lý do đầu tiên nó vi phạm), nên cột này cộng lại đúng bằng tổng. Ví dụ 276 dòng tiền âm đồng thời vi phạm một lý do đứng trước (#1–#3) được tính ở lý do đó.
@@ -102,7 +103,7 @@ Số dòng trong bảng là số dòng **trong Fact** (sau khi đã loại các 
 
 | # | Dị thường | Quy tắc (cờ staging) | Toàn bộ raw | Còn trong Fact | Cách xử lý |
 |---|---|---|---:|---:|---|
-| 6 | Thiếu số hành khách (NULL hoặc 0) | `is_passenger_missing` | 16.364.542 (18,20%) | 14.181.248 | `passenger_count` NULL → 0, xếp vào nhóm khách NONE; loại khỏi trung bình khách/chuyến (`valid_passenger_trips` chỉ đếm khách > 0) |
+| 6 | Thiếu hoặc sai số hành khách (NULL, 0 hoặc âm) | `is_passenger_missing` | 16.364.542 (18,20%) | 14.181.248 | `passenger_count` NULL hoặc âm (#27; dữ liệu thực không có số âm) → 0, xếp vào nhóm khách NONE; loại khỏi trung bình khách/chuyến (`valid_passenger_trips` chỉ đếm khách > 0) |
 | 7 | Flex Fare: 5 cột (`passenger_count`, `ratecode_id`, `store_and_fwd_flag`, `congestion_surcharge`, `airport_fee`) cùng NULL | `is_flex_fare`, `is_surcharge_missing` | 15.703.126 (17,47%) | 13.525.377 | Giữ chuyến; phụ phí NULL coi là 0; `ratecode_id` NULL → 99 (Unknown) |
 | 8 | Quãng đường bằng 0 | `is_distance_non_positive` | 2.179.263 (2,42%) | 1.849.158 | Giữ (vẫn có doanh thu); loại khỏi trung bình quãng đường và vận tốc |
 | 9 | Vận tốc > 100 mph (ngưỡng Rule DQ09) | `is_speed_over_100mph` | 24.361 (0,03%) | 23.637 | Giữ; loại khỏi trung bình vận tốc (`olap_valid_speed`, cùng ngưỡng DQ09) |
@@ -127,7 +128,7 @@ Số dòng trong bảng là số dòng **trong Fact** (sau khi đã loại các 
 3. **Năm 2026 chưa đủ.** TLC công bố dữ liệu chậm khoảng 2 tháng, nên 2026 chỉ có một phần năm. Dùng năm dở dang sẽ làm lệch các so sánh theo năm. 2 dòng có giờ đón năm 2026 nằm trong các file 2025 bị loại theo dị thường #1.
 4. **Vừa tài nguyên máy cá nhân.** 24 tháng đã là khoảng 90 triệu dòng, file DuckDB khoảng 5,5 GB, chạy trong container giới hạn 6 GB RAM. Toàn bộ 2009–2026 gấp hàng chục lần, không chạy được trên máy của nhóm.
 
-Phạm vi được cấu hình ở ba nơi: danh sách tháng trong `mage/data_exporters/load_trips_to_raw.py`, cờ `is_pickup_out_of_period` và `is_valid_for_fact` trong staging, khoảng ngày của `dim_date`. Gom về một chỗ cấu hình là việc #32.
+Phạm vi được khai báo ở **một chỗ** (#32): file `dbt/seeds/analysis_period.csv` (bảng `control.analysis_period`). Bộ nạp raw, cờ `is_pickup_out_of_period` và `is_valid_for_fact` của staging, `dim_date`, runner QA và script tải đều đọc file này. Mở rộng sang 2026 chỉ cần sửa file rồi build lại.
 
 ## 4. Truy vấn khảo sát
 

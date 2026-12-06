@@ -1,0 +1,2 @@
+start_month,end_month,description
+2024-01-01,2025-12-01,"Kỳ phân tích (#32): tháng đầu và tháng cuối, cả hai được tính. Dùng chung cho load_trips_to_raw.py (tháng được nạp), staging (Rule DQ02, is_valid_for_fact), dim_date (tới hết tháng sau end_month), QA runner và data/download_raw.ps1."

@@ -21,6 +21,7 @@ docs/test_plans_and_logs/runs/*
 # Lượt QA full sau phần mart #6, #7, #12 của Vân (56 PASS, 0 FAIL, trong container)
 !docs/test_plans_and_logs/runs/run_20261204T112554Z.*
 !docs/test_plans_and_logs/runs/run_20261206T135315Z.*
+!docs/test_plans_and_logs/runs/run_20261206T144013Z.*
 
 # Môi trường
 .env

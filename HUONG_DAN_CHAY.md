@@ -143,7 +143,7 @@ Sau mỗi lần chạy lại pipeline: trong Power BI bấm **Home > Refresh**.
 .\tasks.ps1 status
 ```
 
-**Sau khi pull code có sửa Dimension, Fact hoặc bảng Rule (`dbt/seeds/dq_rules.csv`):** `e2e` không đủ. Fact là bảng incremental, chỉ nạp lô dữ liệu mới, nên khóa và cờ của các dòng cũ không đổi theo, và không test nào báo lỗi. Dựng lại Fact và các mart (khoảng 40 phút), rồi chạy lại `e2e` để xuất Power BI:
+**Sau khi pull code có sửa Dimension, Fact, bảng Rule (`dbt/seeds/dq_rules.csv`) hoặc kỳ phân tích (`dbt/seeds/analysis_period.csv`):** `e2e` không đủ. Fact là bảng incremental, chỉ nạp lô dữ liệu mới, nên khóa và cờ của các dòng cũ không đổi theo, và không test nào báo lỗi. Dựng lại Fact và các mart (khoảng 40 phút), rồi chạy lại `e2e` để xuất Power BI:
 
 ```powershell
 docker compose exec -T -w /home/src/dbt mage /opt/dbt/bin/dbt build --full-refresh --profiles-dir /home/src/dbt
@@ -171,6 +171,9 @@ docker compose exec -T -w /home/src/dbt mage /opt/dbt/bin/dbt build --full-refre
 | Kiểm thử riêng một tầng (`raw`, `stage`, `dimension`, `fact`, `olap`) | `docker compose exec -T mage python /home/src/tests/run_quality_tests.py --suite deep --scope fact` |
 | Xuất dữ liệu cho Power BI | `.\tasks.ps1 export-bi` |
 | Truy vấn DuckDB | `.\tasks.ps1 sql "show all tables"` |
+| Xem dòng trùng của một tháng (#38) | `.\tasks.ps1 profile 10_profile_duplicates.sql 2024-03` |
+| Đổi kỳ phân tích (#32) | Sửa `dbt/seeds/analysis_period.csv`, rồi chạy lệnh full-refresh ở trên và `.\tasks.ps1 e2e` |
+| File nguồn đổi tên cột (#35) | Sửa cột `source_column` trong `dbt/seeds/raw_trip_column_mapping.csv` (không sửa code) |
 | Mở terminal trong container | `.\tasks.ps1 shell` |
 
 ## Khi gặp lỗi

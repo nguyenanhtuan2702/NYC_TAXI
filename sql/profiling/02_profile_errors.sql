@@ -15,9 +15,10 @@ SELECT
   count(*) FILTER (WHERE tpep_pickup_datetime IS NULL)            AS pickup_null,
   -- Đếm dòng thiếu giờ trả
   count(*) FILTER (WHERE tpep_dropoff_datetime IS NULL)           AS dropoff_null,
-  -- Đếm dòng có giờ đón trước 01/01/2024 hoặc từ 01/01/2026 trở đi
-  count(*) FILTER (WHERE tpep_pickup_datetime < '2024-01-01'
-                      OR tpep_pickup_datetime >= '2026-01-01')    AS pickup_ngoai_ky,
+  -- Đếm dòng có giờ đón ngoài kỳ phân tích (bảng control.analysis_period, #32; hiện 2024-01..2025-12)
+  count(*) FILTER (WHERE tpep_pickup_datetime < (SELECT start_month FROM control.analysis_period)
+                      OR tpep_pickup_datetime >= (SELECT end_month + INTERVAL 1 MONTH
+                                                  FROM control.analysis_period)) AS pickup_ngoai_ky,
   -- Đếm dòng có giờ trả sớm hơn giờ đón
   count(*) FILTER (WHERE tpep_dropoff_datetime < tpep_pickup_datetime) AS dropoff_truoc_pickup,
 

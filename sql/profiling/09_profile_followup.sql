@@ -1,14 +1,16 @@
 -- TRUY VẤN KIỂM TRA TRÊN BẢNG RAW
 
 
--- TRUY VẤN: các file nguồn có dòng đón ngoài kỳ 2024-2025
--- Với mỗi file, đếm số dòng có giờ đón trước 01/01/2024 hoặc từ 01/01/2026 trở đi
+-- TRUY VẤN: các file nguồn có dòng đón ngoài kỳ phân tích
+-- Kỳ đọc từ bảng control.analysis_period (#32; hiện 2024-01..2025-12, tức đón trước 01/01/2024
+-- hoặc từ 01/01/2026 trở đi là ngoài kỳ)
 SELECT
   source_file_name,         -- tên file nguồn
   count(*) AS so_dong       -- số dòng ngoài kỳ trong file đó
 FROM raw.yellow_tripdata
-WHERE tpep_pickup_datetime < '2024-01-01'
-   OR tpep_pickup_datetime >= '2026-01-01'   -- chỉ giữ các dòng đón ngoài kỳ
+WHERE tpep_pickup_datetime < (SELECT start_month FROM control.analysis_period)
+   OR tpep_pickup_datetime >= (SELECT end_month + INTERVAL 1 MONTH FROM control.analysis_period)
+                            -- chỉ giữ các dòng đón ngoài kỳ
 GROUP BY 1    -- gom nhóm theo cột đầu tiên (source_file_name)
 ORDER BY 1;   -- sắp xếp theo tên file
 

@@ -1,0 +1,21 @@
+target_column,source_column,data_type,required_from_month,description
+vendor_id,VendorID,INTEGER,,Mã nhà cung cấp thiết bị TPEP
+tpep_pickup_datetime,tpep_pickup_datetime,TIMESTAMP,,Thời điểm đón khách
+tpep_dropoff_datetime,tpep_dropoff_datetime,TIMESTAMP,,Thời điểm trả khách
+passenger_count,passenger_count,BIGINT,,Số hành khách do tài xế nhập
+trip_distance,trip_distance,DOUBLE,,Quãng đường theo đồng hồ (dặm)
+ratecode_id,RatecodeID,BIGINT,,Mã giá cước cuối chuyến
+store_and_fwd_flag,store_and_fwd_flag,VARCHAR,,Chuyến lưu trên xe rồi gửi sau
+pu_location_id,PULocationID,INTEGER,,Mã Taxi Zone nơi đón
+do_location_id,DOLocationID,INTEGER,,Mã Taxi Zone nơi trả
+payment_type,payment_type,BIGINT,,Hình thức thanh toán
+fare_amount,fare_amount,DOUBLE,,Cước theo thời gian và quãng đường
+extra,extra,DOUBLE,,Phụ thu khác
+mta_tax,mta_tax,DOUBLE,,Thuế MTA
+tip_amount,tip_amount,DOUBLE,,Tiền boa
+tolls_amount,tolls_amount,DOUBLE,,Phí cầu đường
+improvement_surcharge,improvement_surcharge,DOUBLE,,Phụ phí cải thiện
+total_amount,total_amount,DOUBLE,,Tổng tiền thu của khách
+congestion_surcharge,congestion_surcharge,DOUBLE,,Phụ phí ùn tắc
+airport_fee,airport_fee,DOUBLE,,Phí đón tại sân bay
+cbd_congestion_fee,cbd_congestion_fee,DOUBLE,2025-01-01,Phí vùng thu phí ùn tắc Manhattan; chỉ có từ 01/2025 nên file trước tháng này được thiếu (nạp NULL)

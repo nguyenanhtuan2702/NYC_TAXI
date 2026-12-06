@@ -226,3 +226,56 @@ unit_tests:
         - {sourcerownumber: 8, distancegroupsk: 3}
         - {sourcerownumber: 9, distancegroupsk: 3}
         - {sourcerownumber: 10, distancegroupsk: 3}
+
+  # #27: số khách âm (và NULL, 0) ghi 0 khách, nhóm NONE; không làm giảm tổng hành khách, không rơi vào -1.
+  - name: ut_fact_passenger_negative
+    description: "passenger_count NULL, 0, -2 -> passengercount 0, nhóm NONE (0); 1 -> SINGLE; 3 -> SMALL; 6 -> LARGE."
+    model: fact_taxi_trips
+    overrides:
+      macros:
+        is_incremental: false
+    given:
+      - input: ref('stg_yellow_taxi_trips')
+        rows:
+          - {source_row_number: 1, is_valid_for_fact: true, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:20:00', passenger_count: null}
+          - {source_row_number: 2, is_valid_for_fact: true, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:20:00', passenger_count: 0}
+          - {source_row_number: 3, is_valid_for_fact: true, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:20:00', passenger_count: -2}
+          - {source_row_number: 4, is_valid_for_fact: true, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:20:00', passenger_count: 1}
+          - {source_row_number: 5, is_valid_for_fact: true, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:20:00', passenger_count: 3}
+          - {source_row_number: 6, is_valid_for_fact: true, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:20:00', passenger_count: 6}
+      - input: ref('dim_passenger_group')
+        rows:
+          - {passengergroupsk: -1, minpassengers: -1, maxpassengers: -1}
+          - {passengergroupsk: 0, minpassengers: 0, maxpassengers: 0}
+          - {passengergroupsk: 1, minpassengers: 1, maxpassengers: 1}
+          - {passengergroupsk: 2, minpassengers: 2, maxpassengers: 4}
+          - {passengergroupsk: 3, minpassengers: 5, maxpassengers: 9999}
+      - input: ref('dim_vendor')
+        rows:
+          - {vendorsk: -1, vendorid: -1}
+      - input: ref('dim_payment_type')
+        rows:
+          - {paymenttypesk: -1, paymenttypeid: -1}
+      - input: ref('dim_rate_code')
+        rows:
+          - {ratecodesk: -1, ratecodeid: -1}
+      - input: ref('dim_location')
+        rows:
+          - {locationsk: -1, locationid: -1, validfrom: '1900-01-01', validto: '9999-12-31'}
+      - input: ref('dim_date')
+        rows:
+          - {datesk: 20240110, fulldate: '2024-01-10'}
+      - input: ref('dim_time')
+        rows:
+          - {timesk: 800, hour: 8, minute: 0}
+      - input: ref('dim_distance_group')
+        rows:
+          - {distancegroupsk: 1, mindistance: 0, maxdistance: 2, mininclusive: true, maxinclusive: false}
+    expect:
+      rows:
+        - {sourcerownumber: 1, passengercount: 0, passengergroupsk: 0}
+        - {sourcerownumber: 2, passengercount: 0, passengergroupsk: 0}
+        - {sourcerownumber: 3, passengercount: 0, passengergroupsk: 0}
+        - {sourcerownumber: 4, passengercount: 1, passengergroupsk: 1}
+        - {sourcerownumber: 5, passengercount: 3, passengergroupsk: 2}
+        - {sourcerownumber: 6, passengercount: 6, passengergroupsk: 3}

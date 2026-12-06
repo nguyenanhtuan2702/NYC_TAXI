@@ -49,7 +49,8 @@ Báo cáo Markdown có cột **Bắt buộc**; JSON có trường `mandatory` ch
 
 | Mã | Tầng | Kiểm tra | Quét lớn |
 |---|---|---|:---:|
-| `PF-REPO-01` | Preflight | Đủ file DDL, pipeline Mage, project dbt, Zone CSV | |
+| `PF-REPO-01` | Preflight | Đủ file DDL, pipeline Mage, project dbt, Zone CSV, 2 file cấu hình `analysis_period.csv`, `raw_trip_column_mapping.csv` | |
+| `PF-CFG-01` | Preflight | Kỳ phân tích đúng 1 dòng, ngày đầu tháng, đầu ≤ cuối; mapping cột khớp hợp đồng schema raw (#32, #35) | |
 | `PF-ENGINE-01` | Preflight | `docker-compose.yml` cấu hình `DUCKDB_PATH`, không có service database riêng | |
 | `PF-COMPOSE-01` | Preflight | `docker compose config` hợp lệ (chỉ khi chạy trên host) | |
 | `PF-DB-DRIVER/CONNECT/READONLY` | Preflight | duckdb 1.5.x; mở được file; lệnh ghi bị từ chối | |
@@ -80,6 +81,15 @@ Báo cáo Markdown có cột **Bắt buộc**; JSON có trường `mandatory` ch
 Một tầng chỉ chạy deep khi các bảng của nó (và tầng phụ thuộc) đã qua smoke; nếu không, ghi `BLOCKED` (bắt buộc, nên pipeline dừng).
 
 **Vì sao thêm tổng bình phương (#33).** Chỉ so số dòng, min, max và tổng thì một dòng trùng có thể bù đúng một dòng mất. Ví dụ nạp trùng dòng 12 và 18 nhưng mất dòng 10 và 20: số dòng, min, max, tổng (30 = 30) đều không đổi, kiểm tra cũ vẫn PASS. Tổng bình phương thì đổi (100 + 400 = 500 so với 144 + 324 = 468). Kiểm tra này rẻ (dưới 2 giây trên ~90 triệu dòng) nên chạy ở mọi suite. Kiểm tra tuyệt đối bằng đếm distinct (`RAW-DUP-02`, `FACT-DUP-01`) tốn vài chục giây nên chỉ chạy với `qa full`. Phép chia dùng `//` (chia nguyên, HUGEINT): phép `/` của DuckDB trả DOUBLE và mất chính xác khi tổng bình phương vượt 2^53.
+
+### Kết quả 06/12/2026 sau #19, #27, #32, #35, #38
+
+- `dbt build --full-refresh`: **151/151 PASS** (17 model, 3 seed, 1 snapshot, 7 unit test, 123 data test), 1.106 s.
+- `e2e` (`dbt_select = dq_rules`): 6/6 bước completed, 166 s; bộ nạp đọc kỳ và mapping từ CSV, kiểm mapping khớp bảng raw rồi mới nạp.
+- `qa full` trong container (log `run_20261206T144013Z.md`): **57 PASS, 0 FAIL, 1 NOT APPLICABLE**, 58 kiểm tra (thêm `PF-CFG-01`), mã thoát 0, 305 s.
+- `test_project_config.py` 20/20; `test_ingest_edge_cases.py` 49/49 và `test_dbt_scenarios.py` 19/19 vẫn PASS sau khi sửa bộ nạp.
+- Số liệu không đổi (Fact 85.745.246 dòng, doanh thu 2.475.529.050,41 USD). DQ15, DQ16 = 0 dòng; `dq_rule_violations` 384 dòng (16 Rule × 24 tháng); `dimdate` 763 dòng.
+- `.\tasks.ps1 profile 10_profile_duplicates.sql 2024-03` quét đúng file 2024-03 (#38); tháng sai định dạng bị từ chối.
 
 ### Kết quả 06/12/2026 sau phần code của Vân (#4, #17, #18, #21, #24–#26, #30, #34, #37)
 
@@ -121,7 +131,9 @@ Một tầng chỉ chạy deep khi các bảng của nó (và tầng phụ thu�
 | Dimension | `models/dds/dimensions/schema.yml`, `tests/dimensions/` | SK unique/not null, dòng Unknown, SCD2 hợp lệ (`assert_dim_location_scd2_valid`) |
 | Fact | `models/dds/facts/schema.yml`, `tests/facts/` | NOT NULL, `relationships` 7 khóa, số dòng theo file khớp staging |
 | OLAP | `models/olap_marts/schema.yml`, `tests/olap/` | NOT NULL, `accepted_values`, tháng KPI duy nhất, tổng mart khớp Fact, vận tốc tổng thể B1 trong ngưỡng |
-| Rule chất lượng | `seeds/schema.yml`, `models/dq/schema.yml`, `tests/dq/` | Seed `dq_rules` (khóa, `rule_type` hợp lệ); Rule có ngưỡng phải có giá trị dương; mỗi cờ staging có đúng một Rule; ngưỡng vận tốc khớp giữa staging và mart |
+| Rule chất lượng | `seeds/schema.yml`, `models/dq/schema.yml`, `tests/dq/` | Seed `dq_rules` (khóa, `rule_type` hợp lệ); Rule có ngưỡng phải có giá trị dương; mỗi cờ staging có đúng một Rule; ngưỡng vận tốc khớp giữa staging và mart; tập Rule `EXCLUDE_FROM_FACT` khớp đúng các cờ mà `is_valid_for_fact` dùng (`assert_fact_exclusion_matches_rules`, #19) |
+| Cấu hình (#32, #35) | `seeds/schema.yml`, `tests/config/` | Seed `analysis_period` đúng 1 dòng, ngày 01, đầu ≤ cuối, `dim_date` phủ đúng kỳ (`assert_analysis_period_valid`); seed `raw_trip_column_mapping` khớp cột và kiểu của `raw.yellow_tripdata` thật (`assert_raw_mapping_matches_raw_table`) |
 | Unit test (#9) | `models/staging/schema.yml` (`unit_tests`) | `ut_stg_rule_thresholds_default`, `ut_stg_rule_thresholds_changed`: cùng 5 chuyến giả lập, ngưỡng mặc định và ngưỡng đã đổi, cờ phải đổi theo |
+| Unit test (#19, #27, #32) | `models/staging/schema.yml`, `models/dds/facts/schema.yml` | `ut_stg_null_and_negative_values`: NULL giá trị bắt buộc → DQ15, quãng đường âm → DQ16, số khách NULL/0/âm → DQ07, cờ không bao giờ NULL; `ut_stg_analysis_period_changed`: đổi kỳ trong seed giả lập thì cờ ngoài kỳ đổi theo; `ut_fact_passenger_negative`: số khách âm vào Fact thành 0, nhóm NONE |
 
 `dbt build` toàn bộ (18/11/2026): 98/98 PASS, ~3 phút 12 giây (gồm build lại Fact từ đầu).

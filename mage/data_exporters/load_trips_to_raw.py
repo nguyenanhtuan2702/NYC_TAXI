@@ -28,8 +28,10 @@ from datetime import datetime
 
 try:
     from mage.utils.duckdb_helpers import connect, init_schema, next_batch_id, write_log
+    from mage.utils.project_config import analysis_period, raw_trip_mapping
 except ImportError:  # khi Mage đặt thư mục project làm gốc import
     from utils.duckdb_helpers import connect, init_schema, next_batch_id, write_log
+    from utils.project_config import analysis_period, raw_trip_mapping
 
 if 'data_exporter' not in globals():
     from mage_ai.data_preparation.decorators import data_exporter
@@ -38,41 +40,19 @@ RAW_DIR = os.environ.get('RAW_DATA_DIR', '/home/src/data/raw')
 BASE_URL = 'https://d37ci6vzurychx.cloudfront.net/trip-data'
 TABLE = 'raw.yellow_tripdata'
 PIPELINE_NAME = 'ingest_yellow_trips'
-# Kỳ phân tích (24 tháng). Phải khớp Rule DQ02 ở staging và DimDate; gom về một chỗ cấu hình ở việc #32.
-PERIOD_START = '2024-01'
-PERIOD_END = '2025-12'
+# Kỳ phân tích (#32): đọc từ dbt/seeds/analysis_period.csv, cùng nguồn với Rule DQ02 ở staging và
+# DimDate (dbt nạp file này thành control.analysis_period).
+PERIOD_START, PERIOD_END = analysis_period()
 FIRST_MONTH = PERIOD_START
 MONTH_RE = r'(\d{4})-(0[1-9]|1[0-2])'
 FILE_PATTERN = re.compile(rf'yellow_tripdata_{MONTH_RE}\.parquet')
 MONTH_PATTERN = re.compile(MONTH_RE)
 
-# Cột đích -> tên cột trong Parquet (so khớp không phân biệt hoa thường, vd Airport_fee).
-TARGET = {
-    'vendor_id': ('VendorID', 'INTEGER'),
-    'tpep_pickup_datetime': ('tpep_pickup_datetime', 'TIMESTAMP'),
-    'tpep_dropoff_datetime': ('tpep_dropoff_datetime', 'TIMESTAMP'),
-    'passenger_count': ('passenger_count', 'BIGINT'),
-    'trip_distance': ('trip_distance', 'DOUBLE'),
-    'ratecode_id': ('RatecodeID', 'BIGINT'),
-    'store_and_fwd_flag': ('store_and_fwd_flag', 'VARCHAR'),
-    'pu_location_id': ('PULocationID', 'INTEGER'),
-    'do_location_id': ('DOLocationID', 'INTEGER'),
-    'payment_type': ('payment_type', 'BIGINT'),
-    'fare_amount': ('fare_amount', 'DOUBLE'),
-    'extra': ('extra', 'DOUBLE'),
-    'mta_tax': ('mta_tax', 'DOUBLE'),
-    'tip_amount': ('tip_amount', 'DOUBLE'),
-    'tolls_amount': ('tolls_amount', 'DOUBLE'),
-    'improvement_surcharge': ('improvement_surcharge', 'DOUBLE'),
-    'total_amount': ('total_amount', 'DOUBLE'),
-    'congestion_surcharge': ('congestion_surcharge', 'DOUBLE'),
-    'airport_fee': ('airport_fee', 'DOUBLE'),
-    'cbd_congestion_fee': ('cbd_congestion_fee', 'DOUBLE'),
-}
-
-
-# Cột được phép thiếu trong file nguồn: cbd_congestion_fee chỉ có từ 2025-01 (phí CBD bắt đầu 01/2025).
-OPTIONAL_COLUMNS = {'cbd_congestion_fee': '2025-01'}  # cột -> tháng đầu tiên bắt buộc có
+# Cột đích -> (tên cột trong Parquet, kiểu), so khớp không phân biệt hoa thường (vd Airport_fee), và
+# cột được phép thiếu trước một tháng (cbd_congestion_fee chỉ có từ 2025-01): đọc từ
+# dbt/seeds/raw_trip_column_mapping.csv (#35), không viết cố định trong code.
+TARGET, OPTIONAL_COLUMNS = raw_trip_mapping()
+AUDIT_COLUMNS = ['source_file_name', 'source_row_number', 'batch_id', 'load_datetime']
 
 # Kết quả kiểm tra phiên bản nguồn của một file đã nạp.
 CHANGED, UNCHANGED, UNVERIFIED = 'CHANGED', 'UNCHANGED', 'UNVERIFIED'
@@ -327,6 +307,29 @@ def build_insert_sql(con, path, month):
             f'FROM read_parquet(?, file_row_number = true)')
 
 
+def check_mapping_matches_table(con):
+    """Mapping (#35) phải khớp đúng các cột nghiệp vụ của raw.yellow_tripdata (DDL), cả tên lẫn kiểu.
+
+    Sửa mapping mà quên sửa DDL (hoặc ngược lại) thì dừng trước khi nạp, thay vì INSERT lỗi giữa chừng.
+    """
+    table = {name: typ.upper() for name, typ in con.execute(
+        "SELECT column_name, data_type FROM information_schema.columns "
+        "WHERE table_schema = 'raw' AND table_name = 'yellow_tripdata'").fetchall()}
+    business = {c: t for c, t in table.items() if c not in AUDIT_COLUMNS}
+    mapped = {c: t for c, (_, t) in TARGET.items()}
+    problems = []
+    if set(mapped) - set(business):
+        problems.append(f'mapping có cột không có trong bảng: {sorted(set(mapped) - set(business))}')
+    if set(business) - set(mapped):
+        problems.append(f'bảng có cột chưa được mapping: {sorted(set(business) - set(mapped))}')
+    wrong = {c: (mapped[c], business[c]) for c in set(mapped) & set(business) if mapped[c] != business[c]}
+    if wrong:
+        problems.append(f'kiểu khác nhau (mapping, bảng): {wrong}')
+    if problems:
+        raise ValueError('raw_trip_column_mapping.csv không khớp raw.yellow_tripdata (sql/ddl/02_create_raw.sql): '
+                         + '; '.join(problems))
+
+
 # --------------------------------------------------------------------------- nạp một file (#18)
 def load_one(con, file_name, cet=None, force_download=False):
     month = file_month(file_name)
@@ -439,6 +442,7 @@ def load_trips_to_raw(*args, **kwargs):
     con = connect()
     try:
         init_schema(con)
+        check_mapping_matches_table(con)
 
         if file_name and file_name != 'ALL':
             load_one(con, file_name, cet=cet, force_download=force_download)

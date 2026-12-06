@@ -28,12 +28,12 @@ Giữ mọi cột của `raw.yellow_tripdata` (`store_and_fwd_flag` được `up
 | Cờ | Điều kiện | Số dòng (24 tháng) |
 |---|---|---:|
 | `is_vendor_unknown` | `vendor_id` NULL hoặc ngoài 1, 2, 6, 7 (từ điển TLC 2025, #30) | 0 (trước #30: 562.182 dòng của vendor 6, 7) |
-| `is_pickup_out_of_period` | giờ đón trước 2024-01-01 hoặc từ 2026-01-01 | 59 |
+| `is_pickup_out_of_period` | giờ đón ngoài kỳ phân tích (seed `analysis_period`, #32; hiện trước 2024-01-01 hoặc từ 2026-01-01) | 59 |
 | `is_pickup_outside_source_month` | tháng của giờ đón khác tháng của file | 634 |
 | `is_dropoff_before_pickup` | giờ trả sớm hơn giờ đón | 3.810 |
 | `is_zero_duration` | giờ trả bằng giờ đón | 556.004 (0,62%) |
 | `is_duration_over_24h` | chuyến dài hơn ngưỡng `DQ06` (mặc định 24 giờ) | 582 |
-| `is_passenger_missing` | `passenger_count` NULL hoặc 0 | 16.364.542 (18,20%) |
+| `is_passenger_missing` | `passenger_count` NULL, 0 hoặc âm (#27) | 16.364.542 (18,20%) |
 | `is_distance_non_positive` | `trip_distance <= 0` | 2.179.263 (2,42%) |
 | `is_speed_over_100mph` | vận tốc > ngưỡng `DQ09` (mặc định 100 mph), thời lượng làm tròn 2 chữ số như Fact | 24.361 (0,03%) |
 | `is_negative_amount` | `fare_amount` hoặc `total_amount` âm | 3.587.479 (3,99%) |
@@ -41,9 +41,15 @@ Giữ mọi cột của `raw.yellow_tripdata` (`store_and_fwd_flag` được `up
 | `is_total_mismatch` | tổng tiền không khớp (xem bên dưới) | 384.360 (0,43%) |
 | `is_location_unknown` | mã đón **hoặc** mã trả (xét độc lập, #30) là NULL, 264, 265 hoặc ngoài 1–263 | 797.317 (0,89%) |
 | `is_flex_fare` | `payment_type = 0` | 15.703.126 (17,47%) |
-| **`is_valid_for_fact`** | điều kiện giữ dòng trong Fact: trả sau đón, đón trong 2024–2025, `fare`, `total`, `distance` không âm | **85.745.246 (95,39%)** |
+| `is_required_value_missing` | giờ đón, giờ trả, `fare_amount`, `total_amount` hoặc `trip_distance` NULL (#19) | 0 |
+| `is_distance_negative` | `trip_distance < 0` (#19) | 0 |
+| **`is_valid_for_fact`** | **không** vi phạm Rule `EXCLUDE_FROM_FACT` nào (DQ02, DQ04, DQ05, DQ10, DQ15, DQ16): trả sau đón, đón trong kỳ, `fare`, `total`, quãng đường không âm, không giá trị bắt buộc nào NULL | **85.745.246 (95,39%)** |
 
-Tổng: 89.892.322 dòng (24 tháng, đo 18/11/2026). Một dòng có thể bật nhiều cờ.
+Tổng: 89.892.322 dòng (24 tháng, đo 18/11/2026; hai cờ cuối đo 06/12/2026). Một dòng có thể bật nhiều cờ.
+
+**Cờ với NULL (#19).** Mỗi cờ viết dạng `coalesce(điều kiện, false)`: so sánh với NULL cho NULL, nên cờ thành `false`. Trước đây điều này làm một dòng thiếu giờ đón hoặc thiếu `fare` bị `is_valid_for_fact` loại khỏi Fact mà **không cờ nào bật**: bảng thống kê Rule không giải thích được vì sao dòng đó mất. Quãng đường âm cũng chỉ nằm trong `is_valid_for_fact`, không có cờ riêng. Giờ hai trường hợp này có cờ riêng (DQ15, DQ16), và `is_valid_for_fact` được **suy ra từ chính các cờ** `EXCLUDE_FROM_FACT`, nên mọi dòng bị loại đều có ít nhất một cờ giải thích. Dữ liệu 24 tháng hiện không có dòng nào như vậy (0 dòng), nên số dòng Fact không đổi; unit test `ut_stg_null_and_negative_values` kiểm tra bằng dữ liệu giả lập.
+
+**Số khách âm (#27).** `is_passenger_missing` bật cả khi `passenger_count` âm. Fact ghi 0 khách và nhóm `NONE` cho NULL, 0 và số âm (trước đây số âm làm giảm tổng hành khách và không khớp nhóm nào, rơi vào khóa −1). Dữ liệu thực không có số âm; unit test `ut_fact_passenger_negative` kiểm tra.
 
 **Về `is_total_mismatch`:** cộng thẳng các khoản thành phần cho ~28,8 triệu dòng "lệch" (32%). Phân tích cho thấy gần như toàn bộ thuộc hai quy luật của dữ liệu TLC:
 1. Flex Fare (`payment_type = 0`): các cột phụ phí NULL nhưng `total` vẫn gồm phụ phí → tách thành cờ `is_surcharge_missing`.
@@ -53,11 +59,11 @@ Vì vậy `is_total_mismatch` chỉ bật khi `total` không khớp **bất kỳ
 
 ### Bảng Rule (`dbt/seeds/dq_rules.csv`, #1, #2, #3, #9, #28, #29)
 
-Mỗi cờ ở trên là một **Rule** khai báo trong seed `dq_rules` (bảng `dq.dq_rules`): mã `DQ01`–`DQ14`, tên, cờ tương ứng (`flag_column`), cách xử lý (`rule_type`), ngưỡng và đơn vị.
+Mỗi cờ ở trên là một **Rule** khai báo trong seed `dq_rules` (bảng `dq.dq_rules`): mã `DQ01`–`DQ16`, tên, cờ tương ứng (`flag_column`), cách xử lý (`rule_type`), ngưỡng và đơn vị.
 
 | `rule_type` | Ý nghĩa | Rule |
 |---|---|---|
-| `EXCLUDE_FROM_FACT` | Dòng vi phạm không vào Fact (`is_valid_for_fact = false`) | DQ02, DQ04, DQ05, DQ10 |
+| `EXCLUDE_FROM_FACT` | Dòng vi phạm không vào Fact (`is_valid_for_fact = false`) | DQ02, DQ04, DQ05, DQ10, DQ15, DQ16 |
 | `EXCLUDE_FROM_AVG` | Giữ trong Fact, loại khỏi phép tính trung bình liên quan | DQ07 (khách), DQ08 (quãng đường), DQ09 (vận tốc) |
 | `FLAG_ONLY` | Chỉ gắn cờ | DQ01, DQ03, DQ06, DQ11, DQ12, DQ13, DQ14 |
 
@@ -80,6 +86,10 @@ SQL lấy ngưỡng bằng macro `dq_threshold('DQ09')` (`dbt/macros/dq_rules.sq
 ```
 
 **Ca test đổi ngưỡng (#9):** unit test dbt `ut_stg_rule_thresholds_default` và `ut_stg_rule_thresholds_changed` (trong `models/staging/schema.yml`) chạy cùng 5 chuyến giả lập với ngưỡng mặc định và với ngưỡng đã đổi (DQ06 = 20 phút, DQ09 = 50 mph, DQ12 = 1 USD); cờ phải đổi theo ngưỡng. Chạy riêng: `.\tasks.ps1 dbt-test "stg_yellow_taxi_trips,test_type:unit"`.
+
+**`rule_type` khớp code:** danh sách cờ `EXCLUDE_FROM_FACT` trong seed phải trùng đúng 6 cờ mà staging dùng để tính `is_valid_for_fact` (test `assert_fact_exclusion_matches_rules`). Đổi `rule_type` của một Rule sang `EXCLUDE_FROM_FACT` mà không sửa staging thì test báo, vì bảng Rule sẽ mô tả sai điều Fact thật sự làm.
+
+**Kỳ phân tích (#32)** đọc từ seed `analysis_period` (`dbt/seeds/analysis_period.csv`) bằng macro `analysis_period_start()` / `analysis_period_end()` (`dbt/macros/analysis_period.sql`), giống cách đọc ngưỡng. Unit test `ut_stg_analysis_period_changed` thu kỳ về một tháng (02/2024) và kiểm cờ `is_pickup_out_of_period` đổi theo mà không sửa SQL.
 
 ### `stg_taxi_zone_lookup`
 

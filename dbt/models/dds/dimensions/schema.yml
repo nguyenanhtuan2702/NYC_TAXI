@@ -2,7 +2,7 @@ version: 2
 
 models:
   - name: dim_date
-    description: "Ngày 2024-01-01 .. 2026-01-31 (gồm ngày trả khách sang 2026). DateSK = YYYYMMDD; -1 = Unknown."
+    description: "Mỗi ngày từ đầu kỳ phân tích (seed analysis_period, #32) tới hết tháng sau tháng cuối của kỳ (gồm ngày trả khách sang tháng sau); hiện 2024-01-01 .. 2026-01-31. DateSK = YYYYMMDD; -1 = Unknown."
     columns:
       - name: datesk
         data_tests: [unique, not_null]

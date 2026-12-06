@@ -32,3 +32,54 @@ seeds:
                 values: [EXCLUDE_FROM_FACT, EXCLUDE_FROM_AVG, FLAG_ONLY]
       - name: threshold_value
         description: "Ngưỡng của Rule (NULL nếu Rule không có ngưỡng). DQ06, DQ09, DQ12 bắt buộc có (test assert_dq_rules_thresholds_present)."
+
+  - name: analysis_period
+    description: >
+      Kỳ phân tích (#32), nguồn duy nhất: đúng 1 dòng, tháng đầu và tháng cuối (cả hai được tính,
+      ghi bằng ngày đầu tháng). Staging (Rule DQ02, is_valid_for_fact) và dim_date đọc bảng này qua
+      macro analysis_period_start() / analysis_period_end(); bộ nạp raw (Mage), QA runner và
+      data/download_raw.ps1 đọc thẳng file CSV. Đổi kỳ: sửa file rồi chạy dbt build --full-refresh.
+    config:
+      schema: control
+      column_types:
+        start_month: date
+        end_month: date
+        description: varchar
+    columns:
+      - name: start_month
+        description: "Tháng đầu của kỳ (ngày 01)."
+        data_tests: [not_null]
+      - name: end_month
+        description: "Tháng cuối của kỳ (ngày 01), được tính."
+        data_tests: [not_null]
+
+  - name: raw_trip_column_mapping
+    description: >
+      Mapping cột file Parquet TLC -> raw.yellow_tripdata (#35). Bộ nạp raw đọc thẳng file CSV
+      (bước nạp chạy trước dbt); bảng control.raw_trip_column_mapping để tra cứu và làm metadata.
+      Phải khớp đúng các cột nghiệp vụ của sql/ddl/02_create_raw.sql (test
+      assert_raw_mapping_matches_raw_table; bộ nạp cũng tự kiểm trước khi nạp).
+    config:
+      schema: control
+      column_types:
+        target_column: varchar
+        source_column: varchar
+        data_type: varchar
+        required_from_month: date
+        description: varchar
+    columns:
+      - name: target_column
+        description: "Cột trong raw.yellow_tripdata."
+        data_tests: [unique, not_null]
+      - name: source_column
+        description: "Tên cột trong file Parquet (so khớp không phân biệt hoa thường)."
+        data_tests: [not_null]
+      - name: data_type
+        description: "Kiểu DuckDB khi CAST."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [INTEGER, BIGINT, DOUBLE, TIMESTAMP, VARCHAR]
+      - name: required_from_month
+        description: "NULL: cột luôn bắt buộc. Có giá trị: file của tháng trước tháng này được thiếu cột (nạp NULL)."

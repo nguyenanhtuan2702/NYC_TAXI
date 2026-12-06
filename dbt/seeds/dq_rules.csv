@@ -1,11 +1,11 @@
 rule_id,rule_name,flag_column,rule_type,threshold_value,threshold_unit,description
 DQ01,Vendor ngoài từ điển,is_vendor_unknown,FLAG_ONLY,,,"vendor_id NULL hoặc ngoài 1, 2, 6, 7 (từ điển TLC 2025); DimVendor gán Missing code (NULL) hoặc Unmapped code"
-DQ02,Giờ đón ngoài kỳ phân tích,is_pickup_out_of_period,EXCLUDE_FROM_FACT,,,"Giờ đón trước 2024-01-01 hoặc từ 2026-01-01 (kỳ phân tích: việc #32)"
+DQ02,Giờ đón ngoài kỳ phân tích,is_pickup_out_of_period,EXCLUDE_FROM_FACT,,,"Giờ đón ngoài kỳ phân tích cấu hình trong seed analysis_period (#32; hiện 2024-01 .. 2025-12)"
 DQ03,Giờ đón khác tháng của file,is_pickup_outside_source_month,FLAG_ONLY,,,Tháng của giờ đón khác tháng trong tên file nguồn
 DQ04,Giờ trả trước giờ đón,is_dropoff_before_pickup,EXCLUDE_FROM_FACT,,,Thời lượng âm
 DQ05,Thời lượng bằng 0,is_zero_duration,EXCLUDE_FROM_FACT,,,Giờ trả bằng giờ đón
 DQ06,Chuyến quá dài,is_duration_over_24h,FLAG_ONLY,1440,phút,Thời lượng chuyến lớn hơn ngưỡng (mặc định 24 giờ)
-DQ07,Thiếu số hành khách,is_passenger_missing,EXCLUDE_FROM_AVG,,,"passenger_count NULL hoặc 0; không tính vào trung bình khách/chuyến"
+DQ07,Thiếu hoặc sai số hành khách,is_passenger_missing,EXCLUDE_FROM_AVG,,,"passenger_count NULL, 0 hoặc âm (#27); Fact ghi 0 khách, nhóm NONE; không tính vào trung bình khách/chuyến"
 DQ08,Quãng đường không dương,is_distance_non_positive,EXCLUDE_FROM_AVG,,,"trip_distance <= 0; không tính vào trung bình quãng đường, vận tốc"
 DQ09,Vận tốc vượt ngưỡng,is_speed_over_100mph,EXCLUDE_FROM_AVG,100,mph,"Vận tốc lớn hơn ngưỡng (mặc định 100 mph); dùng chung cho cờ staging và vận tốc hợp lệ của OLAP mart"
 DQ10,Tiền âm,is_negative_amount,EXCLUDE_FROM_FACT,,,fare_amount hoặc total_amount âm (hoàn tiền / điều chỉnh)
@@ -13,3 +13,5 @@ DQ11,Thiếu phụ phí,is_surcharge_missing,FLAG_ONLY,,,"congestion_surcharge N
 DQ12,Tổng tiền không khớp,is_total_mismatch,FLAG_ONLY,0.01,USD,Chênh lệch tổng tiền so với mọi cách cộng hợp lệ lớn hơn ngưỡng
 DQ13,Khu vực không xác định,is_location_unknown,FLAG_ONLY,,,"Mã đón hoặc mã trả (xét độc lập) là NULL, 264, 265 hoặc ngoài 1-263 (không có hình trên bản đồ)"
 DQ14,Flex Fare,is_flex_fare,FLAG_ONLY,,,payment_type = 0
+DQ15,Thiếu giá trị bắt buộc,is_required_value_missing,EXCLUDE_FROM_FACT,,,"Giờ đón, giờ trả, fare_amount, total_amount hoặc trip_distance NULL (#19): không xác định được thời gian, doanh thu hay quãng đường"
+DQ16,Quãng đường âm,is_distance_negative,EXCLUDE_FROM_FACT,,,"trip_distance < 0 (#19; trước đây chỉ nằm trong điều kiện is_valid_for_fact, không có cờ riêng)"

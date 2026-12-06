@@ -27,11 +27,13 @@ Mã thoát: 0 = không có FAIL/BLOCKED, 1 = có FAIL, 2 = chỉ có BLOCKED ở
 from __future__ import annotations
 
 import argparse
+import csv
 import json
+import re
 import os
 import subprocess
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from shutil import which
 from typing import Any, Callable
@@ -73,7 +75,46 @@ REQUIRED_FILES = [
     "dbt/snapshots/snap_taxi_zone_lookup.yml",
     "dbt/models/dds/facts/fact_taxi_trips.sql",
     "data/reference/taxi_zone_lookup.csv",
+    "dbt/seeds/analysis_period.csv",
+    "dbt/seeds/raw_trip_column_mapping.csv",
 ]
+
+# Cấu hình dùng chung (#32, #35): đọc thẳng file CSV trong dbt/seeds (cùng nguồn với Mage và dbt).
+PERIOD_FILE = ROOT / "dbt" / "seeds" / "analysis_period.csv"
+MAPPING_FILE = ROOT / "dbt" / "seeds" / "raw_trip_column_mapping.csv"
+MONTH_START = re.compile(r"(\d{4})-(0[1-9]|1[0-2])-01")
+
+
+def add_months(d: date, n: int) -> date:
+    y, m = divmod(d.month - 1 + n, 12)
+    return date(d.year + y, m + 1, 1)
+
+
+def analysis_period() -> tuple[date, date]:
+    """(ngày đầu kỳ, ngày đầu tháng NGAY SAU tháng cuối) đọc từ analysis_period.csv; lỗi nếu file sai."""
+    with PERIOD_FILE.open(encoding="utf-8-sig", newline="") as f:
+        rows = list(csv.DictReader(f))
+    if len(rows) != 1:
+        raise ValueError(f"{PERIOD_FILE.name}: cần đúng 1 dòng, đang có {len(rows)}")
+    values = []
+    for field in ("start_month", "end_month"):
+        text = (rows[0].get(field) or "").strip()
+        if not MONTH_START.fullmatch(text):
+            raise ValueError(f"{PERIOD_FILE.name}: {field}={text!r} phải là ngày đầu tháng YYYY-MM-01")
+        values.append(date.fromisoformat(text))
+    start, end_month = values
+    if start > end_month:
+        raise ValueError(f"{PERIOD_FILE.name}: start_month sau end_month")
+    return start, add_months(end_month, 1)
+
+
+def dimdate_expected_rows() -> int | None:
+    """Số dòng DimDate: mỗi ngày từ đầu kỳ tới hết tháng sau tháng cuối, cộng dòng Unknown."""
+    try:
+        start, end = analysis_period()
+    except Exception:
+        return None  # PF-CFG-01 báo lỗi cấu hình
+    return (add_months(end, 1) - start).days + 1
 
 # Hợp đồng schema tầng raw (theo sql/ddl/02_create_raw.sql, kiểu DuckDB).
 RAW_CONTRACT = {
@@ -108,7 +149,7 @@ RELATIONS = {
 DIMENSIONS = [
     {"name": "DimDate", "table": "dds.dimdate", "sk": "datesk", "natural": ["fulldate"],
      "cols": ["datesk", "fulldate", "day", "dayofweek", "dayname", "weekofyear", "month", "monthname", "quarter", "year"],
-     "expected_count": 763},  # 2024-01-01 .. 2026-01-31 + Unknown
+     "expected_count": dimdate_expected_rows()},  # theo analysis_period.csv: 2024-01-01 .. 2026-01-31 + Unknown = 763
     {"name": "DimTime", "table": "dds.dimtime", "sk": "timesk", "natural": ["hour", "minute"],
      "cols": ["timesk", "hour", "minute", "timeofday", "timeslot"], "expected_count": 1441},
     {"name": "DimLocation", "table": "dds.dimlocation", "sk": "locationsk", "natural": ["locationid", "versionno"],
@@ -338,11 +379,39 @@ def columns(conn: Any, relation: str) -> dict[str, tuple[str, str]]:
 
 
 # --------------------------------------------------------------------------- preflight
+def run_config_check(r: Reporter) -> None:
+    """PF-CFG-01 (#32, #35): hai file cấu hình đọc được và mapping khớp hợp đồng schema raw."""
+    problems = []
+    try:
+        start, end = analysis_period()
+        period = f"kỳ {start:%Y-%m}..{add_months(end, -1):%Y-%m}"
+    except Exception as e:  # noqa: BLE001
+        problems.append(str(e))
+        period = "kỳ lỗi"
+    try:
+        with MAPPING_FILE.open(encoding="utf-8-sig", newline="") as f:
+            mapping = {row["target_column"].strip(): row["data_type"].strip().upper() for row in csv.DictReader(f)}
+        contract = {c: t for c, t in RAW_CONTRACT["raw.yellow_tripdata"].items()
+                    if c not in ("source_file_name", "source_row_number", "batch_id", "load_datetime")}
+        if mapping != contract:
+            diff = sorted(set(mapping.items()) ^ set(contract.items()))
+            problems.append(f"mapping khác hợp đồng raw: {diff}")
+    except Exception as e:  # noqa: BLE001
+        problems.append(f"{MAPPING_FILE.name}: {e}")
+    r.add("PF-CFG-01", "Cấu hình kỳ phân tích và mapping cột hợp lệ", "Preflight",
+          "PASS" if not problems else "FAIL",
+          "analysis_period.csv đúng 1 dòng, ngày đầu tháng; raw_trip_column_mapping.csv khớp hợp đồng raw.yellow_tripdata",
+          actual=f"{period}; mapping {len(RAW_CONTRACT['raw.yellow_tripdata']) - 4} cột" if not problems
+          else "; ".join(problems))
+
+
 def run_static_preflight(r: Reporter) -> None:
     missing = [name for name in REQUIRED_FILES if not (ROOT / name).is_file()]
     r.add("PF-REPO-01", "File cần thiết của repo", "Preflight", "PASS" if not missing else "FAIL",
           "DDL, pipeline Mage, project dbt và Zone CSV có trong repo",
           actual="đủ" if not missing else f"thiếu: {', '.join(missing)}")
+
+    run_config_check(r)
 
     compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8").lower()
     has_postgres = "image: postgres" in compose or "\n  postgres:" in compose
@@ -680,19 +749,21 @@ def deep_fact(r: Reporter, conn: Any, large: bool) -> None:
           "0 dòng -1 ở cả 11 khóa (sau khi thêm nhóm NONE và mở rộng DimDate)", unknown_keys)
 
     def measures() -> tuple[str, Any]:
+        period_start, period_end = analysis_period()
         row = q(conn, """
             select count(*) filter (where totaltrips <> 1),
                    count(*) filter (where dropoffdatetime <= pickupdatetime),
-                   count(*) filter (where pickupdatetime < timestamp '2024-01-01' or pickupdatetime >= timestamp '2026-01-01'),
+                   count(*) filter (where pickupdatetime < ?::timestamp or pickupdatetime >= ?::timestamp),
                    count(*) filter (where fareamount < 0 or totalamount < 0 or tripdistance < 0),
                    count(*) filter (where totalamount is null or fareamount is null)
             from dds.facttaxitrip
-        """)[0]
-        names = ["totaltrips_khác_1", "trả_không_sau_đón", "đón_ngoài_2024_2025", "giá_trị_âm", "tiền_null"]
+        """, [period_start, period_end])[0]
+        names = ["totaltrips_khác_1", "trả_không_sau_đón", "đón_ngoài_kỳ", "giá_trị_âm", "tiền_null"]
         detail = dict(zip(names, row))
         return ("PASS" if not any(row) else "FAIL"), detail
     timed(r, "FACT-VAL-01", "Measure của Fact tuân thủ quy tắc is_valid_for_fact", layer,
-          "TotalTrips = 1; trả sau đón; đón trong 2024–2025; tiền, quãng đường không âm", measures)
+          "TotalTrips = 1; trả sau đón; đón trong kỳ phân tích (analysis_period.csv); tiền, quãng đường không âm",
+          measures)
 
     if not large:
         for test_id, name in [("FACT-REC-01", "Fact theo file khớp staging is_valid_for_fact"),

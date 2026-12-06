@@ -1,5 +1,5 @@
 -- DimPassengerGroup: nhóm tĩnh theo số hành khách. Nhãn tiếng Anh (hiển thị trên dashboard Power BI).
--- NONE: passenger_count = 0 hoặc NULL (Fact join bằng coalesce(passenger_count, 0)); chủ yếu chuyến Flex Fare.
+-- NONE: passenger_count = 0, NULL hoặc âm (#27; Fact ghi 0 khách cho các trường hợp này); chủ yếu chuyến Flex Fare.
 {{ config(alias='dimpassengergroup') }}
 
 select

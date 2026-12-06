@@ -15,7 +15,7 @@ Mỗi Dimension là `materialized: table`: mỗi lần build tạo lại bảng,
 
 | Model | Bảng | Surrogate key | Nguồn |
 |---|---|---|---|
-| `dim_date` | `dds.dimdate` | `YYYYMMDD` | sinh 2024-01-01 → 2026-01-31 |
+| `dim_date` | `dds.dimdate` | `YYYYMMDD` | sinh từ đầu kỳ phân tích tới hết tháng sau tháng cuối (seed `analysis_period`, #32): hiện 2024-01-01 → 2026-01-31 |
 | `dim_time` | `dds.dimtime` | `hour*100 + minute` | sinh 24 × 60 phút |
 | `dim_location` | `dds.dimlocation` | `LocationID*100 + VersionNo` | snapshot Zone Lookup (SCD Type 2); `IsOnMap` = có hình trên bản đồ (1–263) |
 | `dim_vendor` | `dds.dimvendor` | = `VendorID` | từ điển TLC 2025 (1, 2, 6, 7) + mã có trong chuyến đi; mã lạ → Unmapped code |

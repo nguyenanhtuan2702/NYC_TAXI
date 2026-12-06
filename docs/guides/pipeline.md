@@ -95,7 +95,7 @@ Xem hoặc tạm dừng trigger: giao diện Mage > `nyc_taxi_e2e` > **Triggers*
 - Máy tắt hoặc ngủ đúng giờ hẹn thì lượt đó **không được chạy bù**; chạy tay bằng `.\tasks.ps1 e2e`.
 - Không mở file DuckDB để ghi (DBeaver, `dbt` chạy tay) vào giờ hẹn. Power BI không ảnh hưởng vì đọc Parquet.
 
-**Phạm vi dữ liệu:** ingestion, staging và Fact giới hạn chuyến đi 2024–2025. Khi tất cả 24 tháng đã nạp, mỗi lượt theo lịch bỏ qua bước nạp, build lại staging/Dimension/mart, chạy test, QA và xuất lại Parquet. Muốn nạp tháng mới (2026 trở đi) phải mở rộng phạm vi ở `load_trips_to_raw.py` (danh sách tháng), cờ `is_pickup_out_of_period` của staging và `dim_date`.
+**Phạm vi dữ liệu:** ingestion, staging và Fact giới hạn chuyến đi 2024–2025. Khi tất cả 24 tháng đã nạp, mỗi lượt theo lịch bỏ qua bước nạp, build lại staging/Dimension/mart, chạy test, QA và xuất lại Parquet. Muốn nạp tháng mới (2026 trở đi): sửa **một chỗ** là `dbt/seeds/analysis_period.csv` (#32). Bộ nạp, staging, `dim_date`, runner QA và script tải đều đọc file này; sau đó chạy `dbt build --full-refresh` rồi `.\tasks.ps1 e2e`.
 
 ## Khi một bước lỗi
 

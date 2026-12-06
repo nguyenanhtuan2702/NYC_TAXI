@@ -20,14 +20,16 @@ Kho có ba nhóm metadata:
 | | `raw` | `taxi_zone_lookup` | table | 265 | một khu vực | Mage (`export_zone_lookup.py`) |
 | | `control` | `etl_control` | table | 27 | một lần nạp một file | Mage |
 | | `control` | `source_file_meta` | table | 24 | một file nguồn TLC | Mage |
+| | `control` | `analysis_period` | table (seed) | 1 | cấu hình kỳ phân tích | dbt seed (`dbt/seeds/analysis_period.csv`, #32) |
+| | `control` | `raw_trip_column_mapping` | table (seed) | 20 | một cột của `raw.yellow_tripdata` | dbt seed (`dbt/seeds/raw_trip_column_mapping.csv`, #35) |
 | | `stage` | `stg_yellow_taxi_trips` | view | 89.892.322 | một chuyến (không lọc) | dbt |
 | | `stage` | `stg_taxi_zone_lookup` | view | 265 | một khu vực | dbt |
 | | `snapshots` | `snap_taxi_zone_lookup` | table | 265 | một phiên bản của một khu vực | dbt snapshot (SCD2) |
 | DDS | `dds` | 8 bảng `dim*` | table | 4 – 1.441 | một thành viên Dimension | dbt |
 | | `dds` | `facttaxitrip` | table (incremental) | 85.745.246 | một chuyến hợp lệ | dbt |
 | OLAP | `olap` | 5 bảng `mart_*` | table | 24 – 8.859.984 | xem mục 2.7 | dbt |
-| Chất lượng | `dq` | `dq_rules` | table (seed) | 14 | một Rule | dbt seed (`dbt/seeds/dq_rules.csv`) |
-| | `dq` | `dq_rule_violations` | table | 336 | một Rule × một tháng file nguồn | dbt |
+| Chất lượng | `dq` | `dq_rules` | table (seed) | 16 | một Rule | dbt seed (`dbt/seeds/dq_rules.csv`) |
+| | `dq` | `dq_rule_violations` | table | 384 | một Rule × một tháng file nguồn | dbt |
 
 Quy ước chung:
 - **Tên cột:** tầng `raw`, `stage`, `olap`, `dq` dùng `snake_case`; tầng `dds` viết liền chữ thường (`pickupdatesk`, `totalamount`) theo thiết kế Star Schema trong `modeling.pdf`.
@@ -38,7 +40,7 @@ Quy ước chung:
 
 ### 2.1. `raw.yellow_tripdata`
 
-Dữ liệu nguồn nạp nguyên trạng, không làm sạch. DDL: `sql/ddl/02_create_raw.sql`. Tên cột nguồn khớp không phân biệt hoa thường (`VendorID` → `vendor_id`).
+Dữ liệu nguồn nạp nguyên trạng, không làm sạch. DDL: `sql/ddl/02_create_raw.sql`. Cột nào lấy từ cột nào của file Parquet, kiểu gì, bắt buộc từ tháng nào được khai báo trong `control.raw_trip_column_mapping` (mục 3.4, #35), đúng bằng bảng dưới đây. Tên cột nguồn khớp không phân biệt hoa thường (`VendorID` → `vendor_id`).
 
 | Cột | Kiểu | Cột trong file TLC | Ý nghĩa |
 |---|---|---|---|
@@ -86,8 +88,8 @@ Giữ **mọi cột** của `raw.yellow_tripdata` (`store_and_fwd_flag` được
 | `source_month` | DATE | Tháng của file nguồn, lấy từ tên file (`yellow_tripdata_2024-03.parquet` → `2024-03-01`) |
 | `trip_duration_minutes` | DOUBLE | `(dropoff − pickup)` tính bằng phút; âm nếu trả trước đón |
 | `component_total_amount` | DOUBLE | `fare + extra + mta_tax + tip + tolls + improvement + congestion + airport + cbd` (phụ phí NULL coi là 0) |
-| `is_*` (14 cờ) | BOOLEAN | Cờ chất lượng, luôn true/false; mỗi cờ là một Rule DQ01–DQ14 (mục 5) |
-| `is_valid_for_fact` | BOOLEAN | Điều kiện giữ dòng trong Fact: trả sau đón, đón trong `[2024-01-01, 2026-01-01)`, `fare`, `total`, `distance` không âm |
+| `is_*` (16 cờ) | BOOLEAN | Cờ chất lượng, luôn true/false (kể cả khi dữ liệu NULL, #19); mỗi cờ là một Rule DQ01–DQ16 (mục 5) |
+| `is_valid_for_fact` | BOOLEAN | Điều kiện giữ dòng trong Fact = **không** vi phạm Rule `EXCLUDE_FROM_FACT` nào (DQ02, DQ04, DQ05, DQ10, DQ15, DQ16): trả sau đón, đón trong kỳ phân tích (hiện `[2024-01-01, 2026-01-01)`), `fare`, `total`, quãng đường không âm, không giá trị bắt buộc nào NULL |
 
 ### 2.4. `stage.stg_taxi_zone_lookup` và `snapshots.snap_taxi_zone_lookup`
 
@@ -119,7 +121,7 @@ Giữ **mọi cột** của `raw.yellow_tripdata` (`store_and_fwd_flag` được
 
 | Bảng | Giá trị |
 |---|---|
-| `dimdate` | Mỗi ngày từ 2024-01-01 đến 2026-01-31 (thêm tháng 01/2026 cho chuyến trả khách sang năm mới) + Unknown |
+| `dimdate` | Mỗi ngày từ đầu kỳ phân tích tới hết tháng sau tháng cuối (`control.analysis_period`, #32): hiện 2024-01-01 đến 2026-01-31 (thêm tháng 01/2026 cho chuyến trả khách sang năm mới) + Unknown |
 | `dimlocation` | 265 khu vực × 1 phiên bản + −1 Unknown (khóa mồ côi) + −2 Missing code (mã NULL) + −3 Unmapped code (mã không có trong lookup hoặc mã nguồn âm). 264, 265 có `isonmap = false`. Phiên bản đầu có `validfrom = 1900-01-01`, phiên bản hiện hành có `validto = 9999-12-31`; khoảng hiệu lực nửa mở `[validfrom, validto)` |
 | `dimvendor` | 1 Creative Mobile Technologies · 2 Curb Mobility · 6 Myle Technologies · 7 Helix (từ điển TLC 2025, #30) · mã lạ không âm Unmapped code · −3 Unmapped code (mã nguồn âm) · −2 Missing code (NULL) · −1 Unknown |
 | `dimpaymenttype` | 0 Flex Fare · 1 Credit card · 2 Cash · 3 No charge · 4 Dispute · 5 Unknown (theo TLC) · mã lạ không âm Unmapped code · −3 Unmapped code (mã nguồn âm) · −2 Missing code (NULL) · −1 Unknown |
@@ -143,7 +145,7 @@ Grain: **một chuyến hợp lệ** (`stg.is_valid_for_fact`). Nạp incrementa
 | `distancegroupsk` | INTEGER | FK → `dimdistancegroup` | Nhóm của `trip_distance` |
 | `pickupdatetime`, `dropoffdatetime` | TIMESTAMP | Thuộc tính | Giữ thời điểm gốc |
 | `totaltrips` | INTEGER | Measure | Luôn = 1 (đếm chuyến bằng phép cộng) |
-| `passengercount` | BIGINT | Measure | `coalesce(passenger_count, 0)` |
+| `passengercount` | BIGINT | Measure | `passenger_count` nếu > 0, ngược lại 0 (NULL, 0, số âm; #27) |
 | `tripdistance` | DOUBLE | Measure | `trip_distance` (dặm) |
 | `tripdurationminutes` | DOUBLE | Measure | `round(trip_duration_minutes, 2)` |
 | `fareamount`, `extra`, `mtatax`, `tipamount`, `tollsamount`, `improvementsurcharge`, `congestionsurcharge`, `airportfee`, `cbdcongestionfee` | DOUBLE | Measure | Các khoản tiền; NULL coi là 0 (trừ `fareamount`) |
@@ -253,7 +255,31 @@ Mỗi file TLC một dòng, cập nhật khi nạp thành công. Dùng để ph�
 
 Ngày 06/12/2026: 24 file đều `last_check_status = UNCHANGED`; `evidence` và `local_size` còn NULL vì 24 file được nạp trước khi có #24, hai cột này chỉ được ghi ở lần nạp sau.
 
-### 3.3. Metadata vận hành ngoài kho
+### 3.3. `control.analysis_period`: kỳ phân tích (#32)
+
+Một dòng, nạp từ `dbt/seeds/analysis_period.csv`. Đây là **nơi duy nhất** khai báo kỳ phân tích: bộ nạp raw (tháng được nạp, kiểm tên file), staging (Rule DQ02, `is_valid_for_fact`), `dim_date`, runner QA, `data/download_raw.ps1` và truy vấn profiling 02, 09, 10 đều đọc từ đây (bộ nạp, QA và script tải đọc thẳng file CSV vì chạy trước dbt).
+
+| Cột | Kiểu | Ý nghĩa |
+|---|---|---|
+| `start_month` | DATE | Tháng đầu của kỳ (ngày 01), được tính. Hiện `2024-01-01` |
+| `end_month` | DATE | Tháng cuối của kỳ (ngày 01), được tính. Hiện `2025-12-01` |
+| `description` | VARCHAR | Ghi chú |
+
+### 3.4. `control.raw_trip_column_mapping`: mapping cột nguồn (#35)
+
+Một dòng cho mỗi cột nghiệp vụ của `raw.yellow_tripdata` (20 dòng), nạp từ `dbt/seeds/raw_trip_column_mapping.csv`. Bộ nạp raw dựng câu `INSERT ... SELECT CAST(...)` từ file này thay vì danh sách viết trong code Python.
+
+| Cột | Kiểu | Ý nghĩa |
+|---|---|---|
+| `target_column` | VARCHAR, duy nhất | Cột trong `raw.yellow_tripdata` |
+| `source_column` | VARCHAR | Tên cột trong file Parquet TLC (so khớp không phân biệt hoa thường) |
+| `data_type` | VARCHAR | Kiểu DuckDB khi `CAST`: INTEGER, BIGINT, DOUBLE, TIMESTAMP, VARCHAR |
+| `required_from_month` | DATE | NULL: cột luôn bắt buộc. Có giá trị: file của các tháng trước được thiếu cột (nạp NULL). Hiện chỉ `cbd_congestion_fee` = `2025-01-01` |
+| `description` | VARCHAR | Ý nghĩa cột |
+
+Mapping phải khớp đúng các cột của bảng raw (DDL): bộ nạp tự kiểm trước khi nạp, test dbt `assert_raw_mapping_matches_raw_table` và kiểm tra QA `PF-CFG-01` cũng kiểm.
+
+### 3.5. Metadata vận hành ngoài kho
 
 | File | Nội dung |
 |---|---|
@@ -289,7 +315,7 @@ Nguồn: `dbt/seeds/dq_rules.csv`, được `dbt build` nạp vào bảng `dq.dq
 
 | Cột | Kiểu | Ý nghĩa |
 |---|---|---|
-| `rule_id` | VARCHAR, khóa | Mã Rule `DQ01`–`DQ14` |
+| `rule_id` | VARCHAR, khóa | Mã Rule `DQ01`–`DQ16` |
 | `rule_name` | VARCHAR | Tên Rule |
 | `flag_column` | VARCHAR, duy nhất | Cờ tương ứng trong `stg_yellow_taxi_trips` |
 | `rule_type` | VARCHAR | `EXCLUDE_FROM_FACT` (loại khỏi Fact), `EXCLUDE_FROM_AVG` (giữ trong Fact, loại khỏi trung bình), `FLAG_ONLY` (chỉ gắn cờ) |
@@ -302,12 +328,12 @@ Nguồn: `dbt/seeds/dq_rules.csv`, được `dbt build` nạp vào bảng `dq.dq
 | Rule | Tên | Cờ | Xử lý | Ngưỡng | Vi phạm | Còn trong Fact | Không vào Fact |
 |---|---|---|---|---|---:|---:|---:|
 | DQ01 | Vendor ngoài từ điển | `is_vendor_unknown` | FLAG_ONLY | | 0 | 0 | 0 |
-| DQ02 | Giờ đón ngoài kỳ phân tích | `is_pickup_out_of_period` | EXCLUDE_FROM_FACT | | 59 | 0 | 59 |
+| DQ02 | Giờ đón ngoài kỳ phân tích (`control.analysis_period`) | `is_pickup_out_of_period` | EXCLUDE_FROM_FACT | | 59 | 0 | 59 |
 | DQ03 | Giờ đón khác tháng của file | `is_pickup_outside_source_month` | FLAG_ONLY | | 634 | 570 | 64 |
 | DQ04 | Giờ trả trước giờ đón | `is_dropoff_before_pickup` | EXCLUDE_FROM_FACT | | 3.810 | 0 | 3.810 |
 | DQ05 | Thời lượng bằng 0 | `is_zero_duration` | EXCLUDE_FROM_FACT | | 556.004 | 0 | 556.004 |
 | DQ06 | Chuyến quá dài | `is_duration_over_24h` | FLAG_ONLY | 1440 phút | 582 | 570 | 12 |
-| DQ07 | Thiếu số hành khách | `is_passenger_missing` | EXCLUDE_FROM_AVG | | 16.364.542 | 14.181.248 | 2.183.294 |
+| DQ07 | Thiếu hoặc sai số hành khách (NULL, 0, âm; #27) | `is_passenger_missing` | EXCLUDE_FROM_AVG | | 16.364.542 | 14.181.248 | 2.183.294 |
 | DQ08 | Quãng đường không dương | `is_distance_non_positive` | EXCLUDE_FROM_AVG | | 2.179.263 | 1.849.158 | 330.105 |
 | DQ09 | Vận tốc vượt ngưỡng | `is_speed_over_100mph` | EXCLUDE_FROM_AVG | 100 mph | 24.361 | 23.637 | 724 |
 | DQ10 | Tiền âm | `is_negative_amount` | EXCLUDE_FROM_FACT | | 3.587.479 | 0 | 3.587.479 |
@@ -315,10 +341,12 @@ Nguồn: `dbt/seeds/dq_rules.csv`, được `dbt build` nạp vào bảng `dq.dq
 | DQ12 | Tổng tiền không khớp | `is_total_mismatch` | FLAG_ONLY | 0,01 USD | 384.360 | 105.770 | 278.590 |
 | DQ13 | Khu vực không xác định | `is_location_unknown` | FLAG_ONLY | | 797.317 | 752.779 | 44.538 |
 | DQ14 | Flex Fare | `is_flex_fare` | FLAG_ONLY | | 15.703.126 | 13.525.377 | 2.177.749 |
+| DQ15 | Thiếu giá trị bắt buộc (giờ đón, giờ trả, fare, total, quãng đường NULL; #19) | `is_required_value_missing` | EXCLUDE_FROM_FACT | | 0 | 0 | 0 |
+| DQ16 | Quãng đường âm (#19) | `is_distance_negative` | EXCLUDE_FROM_FACT | | 0 | 0 | 0 |
 
 Một dòng có thể vi phạm nhiều Rule. Cột "Không vào Fact" của Rule `FLAG_ONLY`/`EXCLUDE_FROM_AVG` là số dòng bị loại vì vi phạm **Rule khác** thuộc loại `EXCLUDE_FROM_FACT` (vd DQ13: 44.538 dòng khu vực không xác định bị loại vì vi phạm Rule khác). Trước #30, DQ01 tính cả vendor 6, 7 (562.182 dòng: 26.051 của vendor 6, 536.131 của vendor 7); nay 6, 7 thuộc từ điển TLC 2025 nên DQ01 = 0. Toàn bộ 536.131 chuyến của vendor 7 (Helix) có thời lượng bằng 0 nên bị loại theo DQ05, vì vậy Fact không có chuyến nào của Helix.
 
-**Kiểm soát danh mục Rule** (dbt test): mỗi cờ có đúng một Rule (`assert_dq_rules_match_flags`); Rule có ngưỡng phải có giá trị dương (`assert_dq_rules_thresholds_present`); ngưỡng vận tốc khớp giữa staging và mart (`assert_speed_rule_consistent_across_layers`); đổi ngưỡng thì cờ đổi theo (unit test `ut_stg_rule_thresholds_*`).
+**Kiểm soát danh mục Rule** (dbt test): mỗi cờ có đúng một Rule (`assert_dq_rules_match_flags`); Rule có ngưỡng phải có giá trị dương (`assert_dq_rules_thresholds_present`); ngưỡng vận tốc khớp giữa staging và mart (`assert_speed_rule_consistent_across_layers`); đổi ngưỡng thì cờ đổi theo (unit test `ut_stg_rule_thresholds_*`); danh sách Rule `EXCLUDE_FROM_FACT` trong seed trùng đúng các cờ staging dùng để tính `is_valid_for_fact` (`assert_fact_exclusion_matches_rules`); dữ liệu NULL và số âm vào đúng cờ (unit test `ut_stg_null_and_negative_values`, `ut_fact_passenger_negative`); đổi kỳ phân tích thì cờ DQ02 đổi theo (unit test `ut_stg_analysis_period_changed`).
 
 ## 6. Cách tra cứu metadata trong kho
 

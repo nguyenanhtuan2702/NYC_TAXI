@@ -136,11 +136,14 @@ Theo trang 4 của `modeling.pdf`, các measures phái sinh sau được định
 
 ## 2. Quy tắc Làm sạch Dữ liệu (ETL Data Quality Rules)
 
-Trong quá trình nạp từ `stage.stg_yellow_taxi_trips` sang Fact, các bản ghi vi phạm các điều kiện sau sẽ bị loại bỏ. Từ 18/11/2026 các điều kiện này được tính một lần trong staging thành cờ `is_valid_for_fact`; Fact chỉ lọc `WHERE stg.is_valid_for_fact`:
-1. **Lỗi thời gian di chuyển:** `tpep_dropoff_datetime <= tpep_pickup_datetime` (thời lượng chuyến đi $\le 0$).
-2. **Ngoài phạm vi nghiên cứu:** Chuyến đi có giờ đón trước `2024-01-01` hoặc từ `2026-01-01` trở đi.
-3. **Lỗi tài chính âm:** `fare_amount < 0` hoặc `total_amount < 0` (các giao dịch tranh chấp, hủy cước, hoàn tiền).
-4. **Lỗi cự ly âm:** `trip_distance < 0`.
+Trong quá trình nạp từ `stage.stg_yellow_taxi_trips` sang Fact, các bản ghi vi phạm các điều kiện sau sẽ bị loại bỏ. Từ 18/11/2026 các điều kiện này được tính một lần trong staging thành cờ `is_valid_for_fact`; Fact chỉ lọc `WHERE stg.is_valid_for_fact`. Từ 06/12/2026 (#19) mỗi điều kiện là một Rule `EXCLUDE_FROM_FACT` có cờ riêng, và `is_valid_for_fact = NOT (hợp các cờ đó)`:
+1. **Lỗi thời gian di chuyển:** `tpep_dropoff_datetime <= tpep_pickup_datetime` (thời lượng chuyến đi $\le 0$): DQ04, DQ05.
+2. **Ngoài phạm vi nghiên cứu:** giờ đón ngoài kỳ phân tích (`dbt/seeds/analysis_period.csv`, #32; hiện trước `2024-01-01` hoặc từ `2026-01-01`): DQ02.
+3. **Lỗi tài chính âm:** `fare_amount < 0` hoặc `total_amount < 0` (các giao dịch tranh chấp, hủy cước, hoàn tiền): DQ10.
+4. **Thiếu giá trị bắt buộc:** giờ đón, giờ trả, `fare_amount`, `total_amount` hoặc `trip_distance` NULL: DQ15.
+5. **Lỗi cự ly âm:** `trip_distance < 0`: DQ16.
+
+Số hành khách NULL, 0 hoặc âm (#27) không làm loại chuyến: Fact ghi `passengercount = 0`, nhóm `NONE`.
 
 ---
 

@@ -60,6 +60,9 @@ unit_tests:
           - {rule_id: DQ06, threshold_value: 1440}
           - {rule_id: DQ09, threshold_value: 100}
           - {rule_id: DQ12, threshold_value: 0.01}
+      - input: ref('analysis_period')
+        rows:
+          - {start_month: '2024-01-01', end_month: '2025-12-01'}
     expect:
       rows:
         - {source_row_number: 1, is_speed_over_100mph: true, is_duration_over_24h: false, is_total_mismatch: false}
@@ -84,6 +87,9 @@ unit_tests:
           - {rule_id: DQ06, threshold_value: 20}
           - {rule_id: DQ09, threshold_value: 50}
           - {rule_id: DQ12, threshold_value: 1}
+      - input: ref('analysis_period')
+        rows:
+          - {start_month: '2024-01-01', end_month: '2025-12-01'}
     expect:
       rows:
         - {source_row_number: 1, is_speed_over_100mph: true, is_duration_over_24h: false, is_total_mismatch: false}
@@ -91,3 +97,69 @@ unit_tests:
         - {source_row_number: 3, is_speed_over_100mph: true, is_duration_over_24h: false, is_total_mismatch: false}
         - {source_row_number: 4, is_speed_over_100mph: false, is_duration_over_24h: true, is_total_mismatch: false}
         - {source_row_number: 5, is_speed_over_100mph: false, is_duration_over_24h: true, is_total_mismatch: false}
+
+  # #19, #27: NULL ở giá trị bắt buộc và số âm. Trước đây dòng thiếu giờ đón / fare / total bị loại khỏi
+  # Fact mà không cờ nào bật; quãng đường âm cũng không có cờ; số khách âm không bị coi là thiếu.
+  - name: ut_stg_null_and_negative_values
+    description: "NULL giờ đón, giờ trả, fare, total, quãng đường -> DQ15; quãng đường âm -> DQ16; số khách 0, NULL, âm -> DQ07; mọi dòng bị loại đều có cờ EXCLUDE_FROM_FACT."
+    model: stg_yellow_taxi_trips
+    given:
+      - input: source('raw', 'yellow_tripdata')
+        rows:
+          - {source_file_name: yellow_tripdata_2024-01.parquet, batch_id: 1, source_row_number: 1, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:10:00', passenger_count: 1, fare_amount: 10, total_amount: 12, trip_distance: 2}  # hợp lệ
+          - {source_file_name: yellow_tripdata_2024-01.parquet, batch_id: 1, source_row_number: 2, tpep_pickup_datetime: null, tpep_dropoff_datetime: '2024-01-10 08:10:00', passenger_count: 1, fare_amount: 10, total_amount: 12, trip_distance: 2}  # thiếu giờ đón
+          - {source_file_name: yellow_tripdata_2024-01.parquet, batch_id: 1, source_row_number: 3, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: null, passenger_count: 1, fare_amount: 10, total_amount: 12, trip_distance: 2}  # thiếu giờ trả
+          - {source_file_name: yellow_tripdata_2024-01.parquet, batch_id: 1, source_row_number: 4, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:10:00', passenger_count: 1, fare_amount: null, total_amount: 12, trip_distance: 2}  # thiếu fare
+          - {source_file_name: yellow_tripdata_2024-01.parquet, batch_id: 1, source_row_number: 5, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:10:00', passenger_count: 1, fare_amount: 10, total_amount: null, trip_distance: 2}  # thiếu total
+          - {source_file_name: yellow_tripdata_2024-01.parquet, batch_id: 1, source_row_number: 6, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:10:00', passenger_count: 1, fare_amount: 10, total_amount: 12, trip_distance: null}  # thiếu quãng đường
+          - {source_file_name: yellow_tripdata_2024-01.parquet, batch_id: 1, source_row_number: 7, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:10:00', passenger_count: 1, fare_amount: 10, total_amount: 12, trip_distance: -1.5}  # quãng đường âm
+          - {source_file_name: yellow_tripdata_2024-01.parquet, batch_id: 1, source_row_number: 8, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:10:00', passenger_count: -2, fare_amount: 10, total_amount: 12, trip_distance: 2}  # số khách âm
+          - {source_file_name: yellow_tripdata_2024-01.parquet, batch_id: 1, source_row_number: 9, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:10:00', passenger_count: null, fare_amount: 10, total_amount: 12, trip_distance: 2}  # thiếu số khách
+          - {source_file_name: yellow_tripdata_2024-01.parquet, batch_id: 1, source_row_number: 10, tpep_pickup_datetime: '2024-01-10 08:00:00', tpep_dropoff_datetime: '2024-01-10 08:10:00', passenger_count: 0, fare_amount: 10, total_amount: 12, trip_distance: 2}  # 0 khách
+      - input: ref('dq_rules')
+        rows:
+          - {rule_id: DQ06, threshold_value: 1440}
+          - {rule_id: DQ09, threshold_value: 100}
+          - {rule_id: DQ12, threshold_value: 0.01}
+      - input: ref('analysis_period')
+        rows:
+          - {start_month: '2024-01-01', end_month: '2025-12-01'}
+    expect:
+      rows:
+        - {source_row_number: 1, is_required_value_missing: false, is_distance_negative: false, is_passenger_missing: false, is_valid_for_fact: true}
+        - {source_row_number: 2, is_required_value_missing: true, is_distance_negative: false, is_passenger_missing: false, is_valid_for_fact: false}
+        - {source_row_number: 3, is_required_value_missing: true, is_distance_negative: false, is_passenger_missing: false, is_valid_for_fact: false}
+        - {source_row_number: 4, is_required_value_missing: true, is_distance_negative: false, is_passenger_missing: false, is_valid_for_fact: false}
+        - {source_row_number: 5, is_required_value_missing: true, is_distance_negative: false, is_passenger_missing: false, is_valid_for_fact: false}
+        - {source_row_number: 6, is_required_value_missing: true, is_distance_negative: false, is_passenger_missing: false, is_valid_for_fact: false}
+        - {source_row_number: 7, is_required_value_missing: false, is_distance_negative: true, is_passenger_missing: false, is_valid_for_fact: false}
+        - {source_row_number: 8, is_required_value_missing: false, is_distance_negative: false, is_passenger_missing: true, is_valid_for_fact: true}
+        - {source_row_number: 9, is_required_value_missing: false, is_distance_negative: false, is_passenger_missing: true, is_valid_for_fact: true}
+        - {source_row_number: 10, is_required_value_missing: false, is_distance_negative: false, is_passenger_missing: true, is_valid_for_fact: true}
+
+  # #32: kỳ phân tích đọc từ seed analysis_period. Thu kỳ về một tháng (02/2024): chuyến tháng 1 và
+  # chuyến đúng 00:00 ngày 01/03 ra ngoài kỳ, chuyến cuối ngày 29/02 vẫn trong kỳ. Không sửa SQL.
+  - name: ut_stg_analysis_period_changed
+    description: "Kỳ = 2024-02 .. 2024-02: đón 31/01 23:59 và 01/03 00:00 ngoài kỳ; đón 01/02 00:00 và 29/02 23:59 trong kỳ."
+    model: stg_yellow_taxi_trips
+    given:
+      - input: source('raw', 'yellow_tripdata')
+        rows:
+          - {source_file_name: yellow_tripdata_2024-01.parquet, batch_id: 1, source_row_number: 1, tpep_pickup_datetime: '2024-01-31 23:59:00', tpep_dropoff_datetime: '2024-02-01 00:10:00', fare_amount: 10, total_amount: 12, trip_distance: 2}
+          - {source_file_name: yellow_tripdata_2024-01.parquet, batch_id: 1, source_row_number: 2, tpep_pickup_datetime: '2024-02-01 00:00:00', tpep_dropoff_datetime: '2024-02-01 00:10:00', fare_amount: 10, total_amount: 12, trip_distance: 2}
+          - {source_file_name: yellow_tripdata_2024-01.parquet, batch_id: 1, source_row_number: 3, tpep_pickup_datetime: '2024-02-29 23:59:00', tpep_dropoff_datetime: '2024-03-01 00:10:00', fare_amount: 10, total_amount: 12, trip_distance: 2}
+          - {source_file_name: yellow_tripdata_2024-01.parquet, batch_id: 1, source_row_number: 4, tpep_pickup_datetime: '2024-03-01 00:00:00', tpep_dropoff_datetime: '2024-03-01 00:10:00', fare_amount: 10, total_amount: 12, trip_distance: 2}
+      - input: ref('dq_rules')
+        rows:
+          - {rule_id: DQ06, threshold_value: 1440}
+          - {rule_id: DQ09, threshold_value: 100}
+          - {rule_id: DQ12, threshold_value: 0.01}
+      - input: ref('analysis_period')
+        rows:
+          - {start_month: '2024-02-01', end_month: '2024-02-01'}
+    expect:
+      rows:
+        - {source_row_number: 1, is_pickup_out_of_period: true, is_valid_for_fact: false}
+        - {source_row_number: 2, is_pickup_out_of_period: false, is_valid_for_fact: true}
+        - {source_row_number: 3, is_pickup_out_of_period: false, is_valid_for_fact: true}
+        - {source_row_number: 4, is_pickup_out_of_period: true, is_valid_for_fact: false}

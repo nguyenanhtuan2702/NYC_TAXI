@@ -90,7 +90,8 @@ SELECT
     stg.tpep_dropoff_datetime                  AS dropoffdatetime,
 
     1                                          AS totaltrips,
-    COALESCE(stg.passenger_count, 0)           AS passengercount,
+    -- #27: NULL và số khách âm (không dùng được, cờ is_passenger_missing) ghi 0, nhóm NONE.
+    CASE WHEN stg.passenger_count > 0 THEN stg.passenger_count ELSE 0 END AS passengercount,
     stg.trip_distance                          AS tripdistance,
     ROUND(stg.trip_duration_minutes, 2)        AS tripdurationminutes,
     stg.fare_amount                            AS fareamount,
@@ -157,7 +158,8 @@ LEFT JOIN {{ ref('dim_rate_code') }} r
    AND r.ratecodesk >= 0
 
 LEFT JOIN {{ ref('dim_passenger_group') }} pg 
-    ON COALESCE(stg.passenger_count, 0) BETWEEN pg.minpassengers AND pg.maxpassengers
+    ON (CASE WHEN stg.passenger_count > 0 THEN stg.passenger_count ELSE 0 END)
+       BETWEEN pg.minpassengers AND pg.maxpassengers
 
 LEFT JOIN distance_bounds dg
     ON stg.trip_distance >= dg.lower_bound
