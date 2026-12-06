@@ -1,8 +1,8 @@
 # Metadata
 
-> Phần báo cáo "Metadata". Danh sách bảng, cột, kiểu dữ liệu và số dòng lấy trực tiếp từ `information_schema` của kho DuckDB ngày 04/12/2026 (24 tháng, sau phần mart #6, #7, #12 và bảng Rule). Mô tả cột lấy từ `sql/ddl/`, các file `schema.yml` và SQL của dbt.
+> Phần báo cáo "Metadata". Danh sách bảng, cột, kiểu dữ liệu và số dòng lấy trực tiếp từ `information_schema` của kho DuckDB ngày 06/12/2026 (24 tháng, sau phần mart #6, #7, #12, bảng Rule và phần #4, #18, #24–#26, #30, #34, #37 của Vân; Fact dựng lại bằng `--full-refresh`). Mô tả cột lấy từ `sql/ddl/`, các file `schema.yml` và SQL của dbt.
 >
-> **Phần còn chờ:** nhãn hãng xe mã 6, 7 và việc tách nhãn "Unknown" sẽ đổi khi Vân làm xong #30 (đánh dấu ⏳ trong tài liệu).
+> Đã cập nhật theo #30 của Vân (nhãn hãng xe theo từ điển TLC 2025, tách nhãn Unknown thành −1 / −2 / −3) và #24 (thêm cột cho `control.source_file_meta`).
 
 Kho có ba nhóm metadata:
 
@@ -18,7 +18,7 @@ Kho có ba nhóm metadata:
 |---|---|---|---|---:|---|---|
 | Source → Staging | `raw` | `yellow_tripdata` | table | 89.892.322 | một chuyến trong file nguồn | Mage (`load_trips_to_raw.py`) |
 | | `raw` | `taxi_zone_lookup` | table | 265 | một khu vực | Mage (`export_zone_lookup.py`) |
-| | `control` | `etl_control` | table | 26 | một lần nạp một file | Mage |
+| | `control` | `etl_control` | table | 27 | một lần nạp một file | Mage |
 | | `control` | `source_file_meta` | table | 24 | một file nguồn TLC | Mage |
 | | `stage` | `stg_yellow_taxi_trips` | view | 89.892.322 | một chuyến (không lọc) | dbt |
 | | `stage` | `stg_taxi_zone_lookup` | view | 265 | một khu vực | dbt |
@@ -42,7 +42,7 @@ Dữ liệu nguồn nạp nguyên trạng, không làm sạch. DDL: `sql/ddl/02_
 
 | Cột | Kiểu | Cột trong file TLC | Ý nghĩa |
 |---|---|---|---|
-| `vendor_id` | INTEGER | `VendorID` | Mã nhà cung cấp thiết bị TPEP (1, 2; dữ liệu thực có thêm 6, 7) |
+| `vendor_id` | INTEGER | `VendorID` | Mã nhà cung cấp thiết bị TPEP theo từ điển TLC 2025: 1, 2, 6, 7 |
 | `tpep_pickup_datetime` | TIMESTAMP | `tpep_pickup_datetime` | Thời điểm bật đồng hồ (đón khách) |
 | `tpep_dropoff_datetime` | TIMESTAMP | `tpep_dropoff_datetime` | Thời điểm tắt đồng hồ (trả khách) |
 | `passenger_count` | BIGINT | `passenger_count` | Số hành khách, do tài xế nhập |
@@ -125,7 +125,7 @@ Giữ **mọi cột** của `raw.yellow_tripdata` (`store_and_fwd_flag` được
 | `dimpaymenttype` | 0 Flex Fare · 1 Credit card · 2 Cash · 3 No charge · 4 Dispute · 5 Unknown (theo TLC) · mã lạ không âm Unmapped code · −3 Unmapped code (mã nguồn âm) · −2 Missing code (NULL) · −1 Unknown |
 | `dimratecode` | 1 Standard rate · 2 JFK · 3 Newark · 4 Nassau or Westchester · 5 Negotiated fare · 6 Group ride · 99 Unknown (theo TLC) · mã lạ không âm Unmapped code · −3 Unmapped code (mã nguồn âm) · −2 Missing code (NULL, 13.525.377 chuyến Flex Fare; trước #30 gộp vào 99) · −1 Unknown |
 | `dimpassengergroup` | NONE (0 khách hoặc NULL) · SINGLE (1) · SMALL (2–4) · LARGE (5+) · UNK |
-| `dimdistancegroup` | SHORT (< 2 dặm) · MEDIUM (2–5 dặm) · LONG (> 5 dặm) · UNK |
+| `dimdistancegroup` | SHORT `[0, 2)` dặm · MEDIUM `[2, 5]` · LONG `(5, ∞)` · UNK. Cột `mininclusive`, `maxinclusive` cho biết mốc có thuộc nhóm không (#37): 2,00 thuộc MEDIUM, 5,00 thuộc MEDIUM, 5,01 thuộc LONG |
 
 ### 2.6. `dds.facttaxitrip`
 
@@ -135,10 +135,10 @@ Grain: **một chuyến hợp lệ** (`stg.is_valid_for_fact`). Nạp incrementa
 |---|---|---|---|
 | `pickupdatesk`, `dropoffdatesk` | INTEGER | FK → `dimdate` | Ngày của `tpep_pickup_datetime` / `tpep_dropoff_datetime` |
 | `pickuptimesk`, `dropofftimesk` | INTEGER | FK → `dimtime` | Giờ, phút đón / trả |
-| `pickuplocationsk`, `dropofflocationsk` | BIGINT | FK → `dimlocation` | `pu_location_id` / `do_location_id`, phiên bản có hiệu lực tại thời điểm đón / trả |
-| `vendorsk` | INTEGER | FK → `dimvendor` | `vendor_id` |
-| `paymenttypesk` | INTEGER | FK → `dimpaymenttype` | `payment_type` |
-| `ratecodesk` | INTEGER | FK → `dimratecode` | `coalesce(ratecode_id, 99)` |
+| `pickuplocationsk`, `dropofflocationsk` | BIGINT | FK → `dimlocation` | `pu_location_id` / `do_location_id`, phiên bản có hiệu lực tại thời điểm đón / trả; mã NULL → −2, mã không có trong lookup → −3 |
+| `vendorsk` | INTEGER | FK → `dimvendor` | `vendor_id`; NULL → −2, mã âm → −3 |
+| `paymenttypesk` | INTEGER | FK → `dimpaymenttype` | `payment_type`; NULL → −2, mã âm → −3 |
+| `ratecodesk` | INTEGER | FK → `dimratecode` | `ratecode_id`; NULL (chuyến Flex Fare) → −2, mã âm → −3. Trước #30, NULL được gộp vào 99 |
 | `passengergroupsk` | INTEGER | FK → `dimpassengergroup` | Nhóm của `coalesce(passenger_count, 0)` |
 | `distancegroupsk` | INTEGER | FK → `dimdistancegroup` | Nhóm của `trip_distance` |
 | `pickupdatetime`, `dropoffdatetime` | TIMESTAMP | Thuộc tính | Giữ thời điểm gốc |
@@ -151,7 +151,7 @@ Grain: **một chuyến hợp lệ** (`stg.is_valid_for_fact`). Nạp incrementa
 | `sourcefilename`, `sourcerownumber`, `batchid` | VARCHAR, BIGINT | Audit | Truy ngược về dòng nguồn (mục 4) |
 | `loadedat` | TIMESTAMP WITH TIME ZONE | Audit | Thời điểm dòng được ghi vào Fact |
 
-11 khóa ngoại đều NOT NULL; mã không ánh xạ được nhận SK −1 (hiện có 0 dòng −1).
+11 khóa ngoại đều NOT NULL. Ba dòng đặc biệt của Dimension (#30): **−1 Unknown** chỉ dành cho khóa mồ côi (Fact không tra được Dimension, QA `FACT-KEY-01` đòi 0 dòng); **−2 Missing code**: mã nguồn NULL; **−3 Unmapped code**: mã nguồn âm hoặc mã khu vực không có trong lookup. Mã lạ không âm của vendor, thanh toán, mã giá có dòng riêng mang nhãn Unmapped code.
 
 ### 2.7. OLAP mart (`olap`)
 
@@ -232,7 +232,7 @@ Mỗi lần nạp một file (Zone Lookup hoặc một tháng chuyến đi) ghi 
 | `error_message` | VARCHAR | Thông báo lỗi khi `FAILED` (vd schema drift: file thiếu cột bắt buộc) |
 | `started_at`, `finished_at` | TIMESTAMP | Thời gian bắt đầu, kết thúc |
 
-Dùng để: chọn tháng cần nạp (bỏ qua tháng đã `SUCCESS`), tính LSET (tháng cuối của dãy tháng liên tục đã nạp), đối chiếu số dòng (QA `RAW-REC-01`, `RAW-REC-02`, `RAW-REC-03`). Ngày 04/12/2026: 26 dòng, 26 `SUCCESS` (24 file chuyến đi, 2 lần nạp Zone Lookup).
+Dùng để: chọn tháng cần nạp (bỏ qua tháng đã `SUCCESS`), tính LSET (tháng cuối của dãy tháng liên tục đã nạp), đối chiếu số dòng (QA `RAW-REC-01`, `RAW-REC-02`, `RAW-REC-03`). Ngày 06/12/2026: 27 dòng, 27 `SUCCESS` (24 file chuyến đi, 3 lần nạp Zone Lookup).
 
 ### 3.2. `control.source_file_meta`: phiên bản file nguồn
 
@@ -246,6 +246,12 @@ Mỗi file TLC một dòng, cập nhật khi nạp thành công. Dùng để ph�
 | `last_modified` | VARCHAR | Header `Last-Modified` của TLC |
 | `batch_id` | BIGINT | Lần nạp ứng với phiên bản này (NULL nếu chỉ ghi mốc ban đầu) |
 | `recorded_at` | TIMESTAMP | Thời điểm ghi nhận |
+| `evidence` | VARCHAR | Căn cứ của phiên bản (#24): `DOWNLOAD` (header của chính lượt tải), `LOCAL_FILE` (nạp từ file có sẵn, chỉ biết kích thước), `HEAD_SIZE_MATCH` (mốc ban đầu: kích thước file local bằng `Content-Length`) |
+| `local_size` | BIGINT | Kích thước file đã nạp (byte) |
+| `last_check_status` | VARCHAR | Kết quả kiểm tra nguồn gần nhất: `CHANGED`, `UNCHANGED`, `UNVERIFIED` (HEAD lỗi, chưa xác minh được, **không** có nghĩa là không đổi) |
+| `last_checked_at` | TIMESTAMP | Thời điểm kiểm tra nguồn gần nhất |
+
+Ngày 06/12/2026: 24 file đều `last_check_status = UNCHANGED`; `evidence` và `local_size` còn NULL vì 24 file được nạp trước khi có #24, hai cột này chỉ được ghi ở lần nạp sau.
 
 ### 3.3. Metadata vận hành ngoài kho
 
@@ -291,7 +297,7 @@ Nguồn: `dbt/seeds/dq_rules.csv`, được `dbt build` nạp vào bảng `dq.dq
 | `threshold_unit` | VARCHAR | Đơn vị của ngưỡng |
 | `description` | VARCHAR | Mô tả điều kiện vi phạm |
 
-**Danh mục và số dòng vi phạm** (24 tháng, từ `dq.dq_rule_violations`, ngày 04/12/2026):
+**Danh mục và số dòng vi phạm** (24 tháng, từ `dq.dq_rule_violations`, ngày 06/12/2026; không đổi so với trước #30, trừ DQ01):
 
 | Rule | Tên | Cờ | Xử lý | Ngưỡng | Vi phạm | Còn trong Fact | Không vào Fact |
 |---|---|---|---|---|---:|---:|---:|
@@ -310,7 +316,7 @@ Nguồn: `dbt/seeds/dq_rules.csv`, được `dbt build` nạp vào bảng `dq.dq
 | DQ13 | Khu vực không xác định | `is_location_unknown` | FLAG_ONLY | | 797.317 | 752.779 | 44.538 |
 | DQ14 | Flex Fare | `is_flex_fare` | FLAG_ONLY | | 15.703.126 | 13.525.377 | 2.177.749 |
 
-Một dòng có thể vi phạm nhiều Rule. Cột "Không vào Fact" của Rule `FLAG_ONLY`/`EXCLUDE_FROM_AVG` là số dòng bị loại vì vi phạm **Rule khác** thuộc loại `EXCLUDE_FROM_FACT` (vd DQ13: 44.538 dòng khu vực không xác định bị loại vì vi phạm Rule khác). Trước #30, DQ01 tính cả vendor 6, 7 (562.182 dòng; hầu hết chuyến vendor 7 có tiền âm nên không vào Fact); nay 6, 7 thuộc từ điển TLC 2025 nên DQ01 = 0.
+Một dòng có thể vi phạm nhiều Rule. Cột "Không vào Fact" của Rule `FLAG_ONLY`/`EXCLUDE_FROM_AVG` là số dòng bị loại vì vi phạm **Rule khác** thuộc loại `EXCLUDE_FROM_FACT` (vd DQ13: 44.538 dòng khu vực không xác định bị loại vì vi phạm Rule khác). Trước #30, DQ01 tính cả vendor 6, 7 (562.182 dòng: 26.051 của vendor 6, 536.131 của vendor 7); nay 6, 7 thuộc từ điển TLC 2025 nên DQ01 = 0. Toàn bộ 536.131 chuyến của vendor 7 (Helix) có thời lượng bằng 0 nên bị loại theo DQ05, vì vậy Fact không có chuyến nào của Helix.
 
 **Kiểm soát danh mục Rule** (dbt test): mỗi cờ có đúng một Rule (`assert_dq_rules_match_flags`); Rule có ngưỡng phải có giá trị dương (`assert_dq_rules_thresholds_present`); ngưỡng vận tốc khớp giữa staging và mart (`assert_speed_rule_consistent_across_layers`); đổi ngưỡng thì cờ đổi theo (unit test `ut_stg_rule_thresholds_*`).
 

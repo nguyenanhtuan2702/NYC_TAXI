@@ -143,6 +143,12 @@ Sau mỗi lần chạy lại pipeline: trong Power BI bấm **Home > Refresh**.
 .\tasks.ps1 status
 ```
 
+**Sau khi pull code có sửa Dimension, Fact hoặc bảng Rule (`dbt/seeds/dq_rules.csv`):** `e2e` không đủ. Fact là bảng incremental, chỉ nạp lô dữ liệu mới, nên khóa và cờ của các dòng cũ không đổi theo, và không test nào báo lỗi. Dựng lại Fact và các mart (khoảng 40 phút), rồi chạy lại `e2e` để xuất Power BI:
+
+```powershell
+docker compose exec -T -w /home/src/dbt mage /opt/dbt/bin/dbt build --full-refresh --profiles-dir /home/src/dbt
+```
+
 ## Các lệnh hay dùng
 
 | Việc | Lệnh |

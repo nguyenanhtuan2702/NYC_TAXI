@@ -96,8 +96,8 @@ Danh sách lấy từ log QA full 04/12/2026: **57 kiểm tra**. Cột "Quét l�
 | `DIM-SCH-DimPassengerGroup` | Deep dimension | ✔ |  | DimPassengerGroup: SK, khóa tự nhiên, số dòng | SK và (passengergroupcode) không NULL, không trùng; 5 dòng |
 | `DIM-SCH-DimDistanceGroup` | Deep dimension | ✔ |  | DimDistanceGroup: SK, khóa tự nhiên, số dòng | SK và (distancegroupcode) không NULL, không trùng; 4 dòng |
 | `DIM-SCD-01` | Deep dimension | ✔ |  | DimLocation SCD Type 2 hợp lệ | Mỗi LocationID: đúng 1 bản hiện hành, các bản nối liền, bản đầu từ 1900-01-01 |
-| `DIM-SCD-02` | Deep dimension | ✔ |  | DimLocation có đủ mọi phiên bản của snapshot | Số dòng snapshot = số dòng DimLocation (trừ Unknown) |
-| `DIM-MAP-02` | Deep dimension | ✔ |  | Chuẩn hóa nhãn Unknown | Vendor ngoài 1/2, payment 0, ratecode 99 mang nhãn Unknown |
+| `DIM-SCD-02` | Deep dimension | ✔ |  | DimLocation có đủ mọi phiên bản của snapshot | Số dòng snapshot = số dòng DimLocation (trừ 3 dòng đặc biệt −1, −2, −3) |
+| `DIM-MAP-02` | Deep dimension | ✔ |  | Nhãn tách Unknown (#30) | Vendor theo từ điển TLC 2025 (1, 2, 6, 7); payment 0 = Flex Fare; ratecode 99 = Unknown; SK −2 = Missing code; mã lạ = Unmapped code; `isonmap` chỉ đúng với khu vực 1–263 |
 | `DIM-MAP-01` | Deep dimension | ✔ | ✔ | Mọi mã trong staging có trong Dimension | Location, vendor, payment, ratecode của staging đều có dòng Dimension |
 | `FACT-KEY-01` | Deep fact | ✔ |  | Fact không có khóa Unknown (-1) | 0 dòng -1 ở cả 11 khóa (sau khi thêm nhóm NONE và mở rộng DimDate) |
 | `FACT-VAL-01` | Deep fact | ✔ |  | Measure của Fact tuân thủ quy tắc is_valid_for_fact | TotalTrips = 1; trả sau đón; đón trong 2024–2025; tiền, quãng đường không âm |
@@ -110,9 +110,9 @@ Danh sách lấy từ log QA full 04/12/2026: **57 kiểm tra**. Cột "Quét l�
 
 ## 3. Bảng test case: dbt test
 
-`dbt build` gồm **124 nút**: 17 model, 1 seed, 1 snapshot, **2 unit test** và **103 data test** (93 schema test + 10 singular test). Lượt `dbt build` ngày 04/12/2026 sau bảng Rule: **124/124 PASS**.
+`dbt build` gồm **136 nút**: 17 model, 1 seed, 1 snapshot, **4 unit test** và **113 data test** (102 schema test + 11 singular test). Lượt `dbt build --full-refresh` ngày 06/12/2026 sau phần #30 của Vân: **136/136 PASS**.
 
-Lịch sử: 98 nút ban đầu → 107 nút sau phần mart #6, #7, #12 của Vân (8 `not_null` cho cột mới, singular test `assert_trip_profile_speed_valid`) → 124 nút sau bảng Rule #1, #2, #3, #9, #28, #29 (seed `dq_rules` và 6 schema test của nó, model `dq_rule_violations` và 4 `not_null`, 3 singular test, 2 unit test).
+Lịch sử: 98 nút ban đầu → 107 nút sau phần mart #6, #7, #12 của Vân (8 `not_null` cho cột mới, singular test `assert_trip_profile_speed_valid`) → 124 nút sau bảng Rule #1, #2, #3, #9, #28, #29 (seed `dq_rules` và 6 schema test của nó, model `dq_rule_violations` và 4 `not_null`, 3 singular test, 2 unit test) → 136 nút sau phần #4, #26, #30, #34, #37 của Vân (4 `relationships` để Fact đủ 11 khóa ngoại, 4 `not_null` cho khóa Fact, 1 `not_null` cho `isonmap`, singular test `assert_zone_lookup_valid`, 2 unit test của Fact).
 
 ### 3.1. Schema test theo model
 
@@ -122,13 +122,13 @@ Lịch sử: 98 nút ban đầu → 107 nút sau phần mart #6, #7, #12 của V
 | Staging | `stg_taxi_zone_lookup` | 1 | 2 | | |
 | Dimension | `dim_date` | 2 | 2 | | |
 | Dimension | `dim_time` | 1 | 1 | | |
-| Dimension | `dim_location` | 1 | 6 | | |
+| Dimension | `dim_location` | 1 | 7 | | |
 | Dimension | `dim_vendor` | 2 | 2 | | |
 | Dimension | `dim_payment_type` | 2 | 2 | | |
 | Dimension | `dim_rate_code` | 2 | 2 | | |
 | Dimension | `dim_passenger_group` | 2 | 2 | | |
 | Dimension | `dim_distance_group` | 2 | 2 | | |
-| Fact | `fact_taxi_trips` | | 9 | 7 | |
+| Fact | `fact_taxi_trips` | | 13 | 11 | |
 | OLAP | `mart_trips_daily` | | 6 | | |
 | OLAP | `mart_hourly_activity` | | 8 | | 1 |
 | OLAP | `mart_routes_monthly` | | 2 | | |
@@ -136,7 +136,7 @@ Lịch sử: 98 nút ban đầu → 107 nút sau phần mart #6, #7, #12 của V
 | OLAP | `mart_monthly_kpi` | 1 | 1 | | |
 | Rule | seed `dq_rules` | 2 | 3 | | 1 |
 | Rule | `dq_rule_violations` | | 4 | | |
-| | **Tổng** | **18** | **64** | **9** | **2** |
+| | **Tổng** | **18** | **69** | **13** | **2** |
 
 ### 3.2. Singular test
 
@@ -144,7 +144,8 @@ Lịch sử: 98 nút ban đầu → 107 nút sau phần mart #6, #7, #12 của V
 |---|---|---|---|
 | `assert_stg_trips_match_raw` | Staging | Staging không lọc, không nhân bản dòng | Số dòng theo từng file của staging = raw |
 | `assert_stg_trips_unique_source_row` | Staging | `source_row_number` đúng 1..N trong mỗi file | min = 1, max = N, tổng = N(N+1)/2, tổng bình phương = N(N+1)(2N+1)/6 |
-| `assert_unknown_member_exists` | Dimension | Mỗi Dimension có thành viên Unknown | Đúng 1 dòng SK = −1 ở cả 8 Dimension |
+| `assert_unknown_member_exists` | Dimension | Mỗi Dimension có các dòng đặc biệt (#30) | Đúng 1 dòng SK = −1 ở cả 8 Dimension; Dimension có mã nguồn có thể NULL (khu vực, vendor, thanh toán, mã giá) có thêm đúng 1 dòng −2 Missing code và 1 dòng −3 Unmapped code |
+| `assert_zone_lookup_valid` | Staging | Zone Lookup dùng được cho DimLocation (#26) | `location_id` không NULL, không trùng; `borough`, `zone` không rỗng sau khi trim; có ít nhất 1 dòng |
 | `assert_dim_location_scd2_valid` | Dimension | DimLocation SCD Type 2 hợp lệ | Mỗi LocationID: 1 bản hiện hành, ValidTo = 9999-12-31, các bản nối liền, bản đầu từ 1900-01-01, VersionNo liên tục |
 | `assert_fact_matches_staging` | Fact | Fact giữ đúng các dòng hợp lệ | Số dòng Fact theo file = số dòng staging có `is_valid_for_fact` |
 | `assert_olap_marts_reconcile_fact` | OLAP | Mart không mất, không nhân dòng | Tổng chuyến, hành khách bằng Fact; doanh thu lệch < 1 USD; `mart_hourly_activity` đủ 2 vai trò |
@@ -165,7 +166,35 @@ Cùng 5 chuyến giả lập (nguồn `raw.yellow_tripdata` và seed `dq_rules` 
 | 4 | 1 dặm / 1500 phút | chuyến quá dài | chuyến quá dài |
 | 5 | 2 dặm / 30 phút, tổng tiền lệch 0,50 USD | tổng tiền không khớp | **chuyến quá dài**, **hết** lệch tổng tiền |
 
-Kết quả 04/12/2026: `ut_stg_rule_thresholds_default` PASS, `ut_stg_rule_thresholds_changed` PASS.
+Kết quả 06/12/2026: `ut_stg_rule_thresholds_default` PASS, `ut_stg_rule_thresholds_changed` PASS.
+
+Hai unit test của Fact (Vân, #30 và #37), cũng PASS ngày 06/12/2026:
+
+| Unit test | Kiểm tra |
+|---|---|
+| `ut_fact_unknown_split` | Mã NULL → −2 Missing code; mã nguồn âm → −3 Unmapped code; mã dương lạ → dòng Unmapped code riêng (vendor, thanh toán, mã giá) hoặc −3 (khu vực); mã hợp lệ → SK của nó; không dòng nào −1 |
+| `ut_fact_distance_group_bounds` | Đúng mốc 2 dặm và đúng mốc 5 dặm vào nhóm 2–5 miles; 5,00005 dặm vào Over 5; giá trị rất lớn (1e13) vẫn vào Over 5 |
+
+### 3.4. Kịch bản kiểm thử trên kho tạm (Vân)
+
+Ba script chạy trong container Mage trên một DuckDB tạm (không đụng kho thật, không gọi mạng; riêng `test_export_bi.py` đọc kho thật ở chế độ chỉ đọc). Mỗi script giả lập tình huống lỗi rồi kiểm tra hệ thống phản ứng đúng. Thoát mã 1 nếu có ca FAIL.
+
+| Script | Mục | Tình huống chính | Kết quả 06/12/2026 |
+|---|---|---|---|
+| `tests/test_ingest_edge_cases.py` | #18, #24, #25, #26 | Tên file, tháng sai; lỗi sau INSERT trước commit (raw, log, metadata cùng không đổi); chuỗi SUCCESS → FAILED → retry; HEAD lỗi → `UNVERIFIED`; nguồn đổi → tải lại; CSV zone rỗng, sai header, trùng mã, thiếu file → giữ lookup cũ | **49/49 PASS** |
+| `tests/test_dbt_scenarios.py` | #4, #34 | Nạp lại file với 0 dòng hợp lệ → Fact không còn dòng cũ; xóa file khỏi raw → Fact dọn theo; đủ 11 khóa ngoại; đổi tên zone 132 → SCD2 đóng/mở phiên bản đúng lúc, chuyến cũ giữ phiên bản cũ | **19/19 PASS** |
+| `tests/test_export_bi.py` | #17, #21 | Lỗi khi xuất hoặc khi công bố file → `data/bi` giữ nguyên bộ cũ từng byte; tiến trình bị kill giữa chừng → lần chạy sau khôi phục; `--zip` đóng gói đúng bộ vừa xuất | **20/20 PASS** |
+
+Lệnh chạy:
+```powershell
+docker compose exec -T mage python /home/src/tests/test_ingest_edge_cases.py
+```
+```powershell
+docker compose exec -T mage python /home/src/tests/test_dbt_scenarios.py
+```
+```powershell
+docker compose exec -T mage python /home/src/tests/test_export_bi.py
+```
 
 ## 4. Kiểm thử âm tính
 
@@ -182,6 +211,20 @@ Kiểm tra bộ test có bắt được lỗi thật hay không, bằng cách c�
 | 04/12/2026 | Mart thử thiếu cột `zone` ở `mart_hourly_activity`; mart thử có `total_trips` kiểu HUGEINT | `OLAP-SCH-01` FAIL, chỉ đúng cột lỗi | Đúng như kỳ vọng |
 
 ## 5. Kết quả chạy
+
+### 5.0. Sau phần code của Vân (#4, #17, #18, #21, #24–#26, #30, #34, #37), chạy trong container ngày 06/12/2026
+
+| Lượt | Kết quả |
+|---|---|
+| `dbt build --full-refresh` (dựng lại Fact theo khóa mới của #30) | **136/136 PASS**, 2.261 s |
+| `e2e` (`dbt_select = dq_rules`: thử bộ nạp mới, QA bắt buộc, xuất Power BI) | 6/6 bước completed, 116 s; nạp raw bỏ qua 24 tháng đã nạp, kiểm tra nguồn `UNCHANGED`; QA `all` 50 PASS, 0 FAIL |
+| 3 script kịch bản của Vân (mục 3.4) | 49/49, 19/19, 20/20 PASS |
+| `qa full` (log `run_20261206T135315Z.md`) | **56 PASS, 0 FAIL, 1 NOT APPLICABLE** (`PF-COMPOSE-01`, vì chạy trong container), mã thoát 0, tổng 333 s |
+
+- Số liệu không đổi: Fact 85.745.246 dòng, doanh thu 2.475.529.050,41 USD khớp ở 6 mục mart; 5 mart giữ nguyên số dòng; bảng thống kê Rule chỉ đổi DQ01 (562.182 → 0, vì vendor 6, 7 đã thuộc từ điển).
+- #30 đúng trong kho: 13.525.377 chuyến Flex Fare có `ratecodesk = −2` (trước: 99); vendor 1, 2, 6, 7 mang tên theo từ điển TLC 2025; Fact có 0 dòng −1 (`FACT-REF-01`, `DIM-MAP-02` PASS).
+- **Lưu ý vận hành:** đổi Dimension hoặc Rule không đổi batch nên Fact incremental không tự cập nhật; phải chạy `dbt build --full-refresh -s fact_taxi_trips+`. Chỉ chạy `e2e` thì Fact vẫn giữ khóa cũ mà không test nào báo lỗi (mã 99 vẫn có trong DimRateCode).
+- Lâu nhất: `RAW-DUP-02` 98 s, `FACT-DUP-01` 94 s, `STG-VAL-01` 62 s. Trong `dbt build`, `mart_hourly_activity` (1.752 s) và `mart_trips_daily` (1.533 s) chậm hơn nhiều lần trước vì chạy cùng lúc với test `assert_speed_rule_consistent_across_layers` (1.433 s).
 
 ### 5.1. Sau phần mart của Vân (#6, #7, #12), chạy trong container
 

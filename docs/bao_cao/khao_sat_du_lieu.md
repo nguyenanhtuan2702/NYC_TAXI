@@ -16,7 +16,7 @@ Mỗi dòng là một chuyến taxi vàng do thiết bị trên xe (TPEP) ghi nh
 
 | Nhóm | Cột (tên trong kho) | Ghi chú |
 |---|---|---|
-| Nhà cung cấp | `vendor_id` | 1, 2 theo từ điển TLC; dữ liệu thực có thêm mã 6, 7 |
+| Nhà cung cấp | `vendor_id` | 1 Creative Mobile Technologies, 2 Curb Mobility, 6 Myle Technologies, 7 Helix (từ điển TLC 2025; bản cũ chỉ có 1, 2) |
 | Thời gian | `tpep_pickup_datetime`, `tpep_dropoff_datetime` | Giờ đón, giờ trả |
 | Hành khách, quãng đường | `passenger_count`, `trip_distance` (dặm) | `passenger_count` do tài xế nhập |
 | Khu vực | `pu_location_id`, `do_location_id` | Mã Taxi Zone 1–265 |
@@ -87,7 +87,7 @@ Nguyên tắc: **staging không xóa dòng nào**. Mỗi loại dị thường t
 |---|---|---|---:|---:|---|
 | 1 | Giờ đón ngoài kỳ 2024–2025 | `is_pickup_out_of_period` | 59 | **59** | Lỗi đồng hồ thiết bị (năm 2002, 2007–2009, 2023, 2026); không thuộc kỳ phân tích |
 | 2 | Giờ trả trước giờ đón | `is_dropoff_before_pickup` | 3.810 | **3.810** | Thời lượng âm, không tính được vận tốc, thời gian |
-| 3 | Giờ trả bằng giờ đón (thời lượng 0) | `is_zero_duration` | 556.004 | **556.004** | Chuyến không có thật hoặc bị hủy; thời lượng 0 làm vận tốc vô hạn |
+| 3 | Giờ trả bằng giờ đón (thời lượng 0) | `is_zero_duration` | 556.004 | **556.004** | Chuyến không có thật hoặc bị hủy; thời lượng 0 làm vận tốc vô hạn. 536.131 dòng (96%) là **toàn bộ** chuyến của vendor 7 (Helix, xuất hiện từ 12/2024): hãng này ghi giờ trả trùng giờ đón |
 | 4 | Tiền âm (`fare` hoặc `total` < 0) | `is_negative_amount` | 3.587.479 | **3.587.203** | Giao dịch hoàn tiền, điều chỉnh, không phải doanh thu chuyến đi. 100% thuộc vendor 2; năm 2025 tập trung ở Flex Fare (2,05 triệu dòng) |
 | 5 | Quãng đường âm | `trip_distance < 0` | 0 | 0 | Không gặp trong 24 tháng; quy tắc vẫn giữ để chặn |
 | | **Tổng bị loại** | `not is_valid_for_fact` | | **4.147.076 (4,61%)** | |
@@ -109,13 +109,13 @@ Số dòng trong bảng là số dòng **trong Fact** (sau khi đã loại các 
 | 10 | Chuyến dài hơn 24 giờ | `is_duration_over_24h` | 582 | 570 | Giữ, chỉ gắn cờ |
 | 11 | Tổng tiền không khớp các khoản thành phần | `is_total_mismatch` | 384.360 (0,43%) | 105.770 | Giữ; doanh thu dùng `total_amount` gốc. Cờ đã loại trừ các quy luật hợp lệ của TLC (`extra` đã gồm phụ phí ùn tắc, CBD, sân bay) |
 | 12 | Mã khu vực 264/265 (không xác định, ngoài NYC) | `is_location_unknown` | 797.317 (0,89%) | 752.779 | Giữ; ánh xạ vào DimLocation (264 Unknown, 265 Outside of NYC); không có hình trên bản đồ |
-| 13 | Vendor ngoài từ điển (mã 6, 7) | `is_vendor_unknown` | 562.182 (0,63%) | 24.822 | Giữ; DimVendor gán nhãn Unknown |
+| 13 | Vendor mã 6, 7 không có trong từ điển TLC bản cũ (chỉ 1, 2) | `is_vendor_unknown` | 562.182 (0,63%) trước #30; nay 0 | 24.822 (đều của vendor 6) | Giữ; từ #30 đặt tên theo từ điển TLC 2025: 6 Myle Technologies (26.051 dòng), 7 Helix (536.131 dòng, không chuyến nào vào Fact, xem #3) |
 | 14 | Giờ đón khác tháng của file | `is_pickup_outside_source_month` | 634 | 570 | Giữ nếu vẫn trong 2024–2025; Fact gắn theo ngày đón thật |
 | 15 | Nạp trùng hoặc mất dòng khi nạp | `source_row_number` liên tục 1..N mỗi file | 0 | 0 | Kiểm tra bằng dbt test và QA `RAW-DUP-01/02`, `FACT-DUP-01`. Dòng trùng hoàn toàn mọi cột: kiểm tra mẫu file 2024-01 có 0 nhóm (`10_profile_duplicates.sql`) |
 
 ### 2.3. Kết quả sau xử lý
 
-- Fact có **0** khóa Unknown (−1) ở cả 11 khóa ngoại: các mã lạ đã có thành viên Dimension riêng (nhóm khách NONE, ratecode 99, vendor Unknown, khu vực 264/265).
+- Fact có **0** khóa Unknown (−1) ở cả 11 khóa ngoại: mỗi mã đều có thành viên Dimension riêng (#30): `ratecode_id` NULL của 13.525.377 chuyến Flex Fare → −2 Missing code (trước #30 gộp vào 99); `payment_type` 0 → Flex Fare; nhóm khách NONE; vendor 6, 7 có tên; khu vực 264/265 có dòng riêng với `isonmap = false`.
 - Tổng số chuyến, hành khách, doanh thu của 5 OLAP mart khớp Fact (QA `OLAP-REC-01`).
 
 ## 3. Lý do chọn phạm vi 2024–2025

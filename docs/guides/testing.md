@@ -66,7 +66,7 @@ Báo cáo Markdown có cột **Bắt buộc**; JSON có trường `mandatory` ch
 | `STG-VAL-01` | Deep stage | Mọi cờ `is_*` không NULL; ghi nhận số dòng từng cờ | ✔ |
 | `DIM-SCH-*` | Deep dimension | SK, khóa tự nhiên không NULL/không trùng; số dòng Dimension tĩnh | |
 | `DIM-SCD-01/02` | Deep dimension | DimLocation SCD2: một bản hiện hành, các bản nối liền, đủ phiên bản của snapshot | |
-| `DIM-MAP-02` | Deep dimension | Mã lạ mang nhãn Unknown | |
+| `DIM-MAP-02` | Deep dimension | Nhãn tách Unknown (#30): vendor theo từ điển TLC 2025, payment 0 = Flex Fare, −2 Missing code, mã lạ Unmapped code | |
 | `DIM-MAP-01` | Deep dimension | Mọi mã trong staging có trong Dimension | ✔ |
 | `FACT-KEY-01` | Deep fact | Không có khóa -1 ở cả 11 khóa | |
 | `FACT-VAL-01` | Deep fact | Measure tuân thủ quy tắc `is_valid_for_fact` | |
@@ -80,6 +80,14 @@ Báo cáo Markdown có cột **Bắt buộc**; JSON có trường `mandatory` ch
 Một tầng chỉ chạy deep khi các bảng của nó (và tầng phụ thuộc) đã qua smoke; nếu không, ghi `BLOCKED` (bắt buộc, nên pipeline dừng).
 
 **Vì sao thêm tổng bình phương (#33).** Chỉ so số dòng, min, max và tổng thì một dòng trùng có thể bù đúng một dòng mất. Ví dụ nạp trùng dòng 12 và 18 nhưng mất dòng 10 và 20: số dòng, min, max, tổng (30 = 30) đều không đổi, kiểm tra cũ vẫn PASS. Tổng bình phương thì đổi (100 + 400 = 500 so với 144 + 324 = 468). Kiểm tra này rẻ (dưới 2 giây trên ~90 triệu dòng) nên chạy ở mọi suite. Kiểm tra tuyệt đối bằng đếm distinct (`RAW-DUP-02`, `FACT-DUP-01`) tốn vài chục giây nên chỉ chạy với `qa full`. Phép chia dùng `//` (chia nguyên, HUGEINT): phép `/` của DuckDB trả DOUBLE và mất chính xác khi tổng bình phương vượt 2^53.
+
+### Kết quả 06/12/2026 sau phần code của Vân (#4, #17, #18, #21, #24–#26, #30, #34, #37)
+
+- `dbt build --full-refresh`: **136/136 PASS** (17 model, 1 seed, 1 snapshot, 4 unit test, 113 data test), 2.261 s.
+- `qa full` trong container (log `run_20261206T135315Z.md`): **56 PASS, 0 FAIL, 1 NOT APPLICABLE**, mã thoát 0, 333 s.
+- Script kịch bản của Vân: `test_ingest_edge_cases.py` 49/49, `test_dbt_scenarios.py` 19/19, `test_export_bi.py` 20/20 PASS.
+- Số liệu không đổi (Fact 85.745.246 dòng, doanh thu 2.475.529.050,41 USD); DQ01 từ 562.182 thành 0.
+- Sau khi đổi Dimension hoặc Rule phải chạy `dbt build --full-refresh -s fact_taxi_trips+`: Fact incremental không tự cập nhật khóa khi batch không đổi.
 
 ### Kết quả 04/12/2026 sau bảng Rule (#1, #2, #3, #9, #28, #29)
 
