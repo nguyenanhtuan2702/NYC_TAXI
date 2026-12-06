@@ -101,7 +101,7 @@ Xem hoặc tạm dừng trigger: giao diện Mage > `nyc_taxi_e2e` > **Triggers*
 
 | Bước | Xem ở đâu | Thường gặp |
 |---|---|---|
-| Nạp chuyến đi | Log block; `select * from control.etl_control order by batch_id desc` | TLC chưa có file (HTTP 403/404), mất mạng: chạy lại sau. `Schema drift: file thiếu cột bắt buộc ...`: cập nhật `TARGET` trong `load_trips_to_raw.py` (map tên cột mới), rồi nạp lại file đó |
+| Nạp chuyến đi | Log block; `select * from control.etl_control order by batch_id desc` | TLC chưa có file (HTTP 403/404), mất mạng: chạy lại sau. `Schema drift: file thiếu cột bắt buộc ...`: sửa cột `source_column` trong `dbt/seeds/raw_trip_column_mapping.csv` (#35, không sửa code), rồi nạp lại file đó |
 | dbt build | Log block; `dbt/logs/dbt.log`, `dbt/target/run_results.json` | Test dbt FAIL; file DuckDB bị khóa vì tiến trình khác đang mở |
 | QA | `docs/test_plans_and_logs/runs/run_<thời điểm>.md` | Kiểm tra FAIL: xem cột "Thực tế" |
 | Xuất Power BI | Log block | File DuckDB bị khóa |
