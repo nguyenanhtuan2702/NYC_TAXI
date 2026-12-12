@@ -11,6 +11,7 @@
 DEFINE
     // ======================================================== TripsDaily (A1, A2, A3, A6, A8, B2, B3)
     MEASURE TripsDaily[Trips] = SUM ( TripsDaily[total_trips] )
+    MEASURE TripsDaily[Trips (Matrix)] = COALESCE ( [Trips], 0 )
     MEASURE TripsDaily[Passengers] = SUM ( TripsDaily[total_passengers] )
     MEASURE TripsDaily[Revenue] = SUM ( TripsDaily[total_revenue] )
     MEASURE TripsDaily[Avg Revenue per Trip] = DIVIDE ( [Revenue], [Trips] )
@@ -41,28 +42,107 @@ DEFINE
     MEASURE TripsDaily[Surcharges per Trip] = DIVIDE ( [Surcharges], [Trips] )
     MEASURE TripsDaily[Tip per Trip] = DIVIDE ( [Tip Amount], [Trips] )
 
-    // So sánh kỳ (cần DimDate được đánh dấu Mark as date table, cột fulldate)
+    // So sánh theo monthkey để giữ đúng kỳ gốc khi tháng 1 vượt qua ranh giới năm.
     MEASURE TripsDaily[Revenue PM] =
-        CALCULATE ( [Revenue], DATEADD ( DimDate[fulldate], -1, MONTH ) )
-    // Kỳ hiện tại không có dữ liệu (vd tháng 01/2026 chỉ có ngày trả khách) thì trả BLANK, không ra -100%.
+        VAR currentMonthKey = SELECTEDVALUE ( DimMonth[monthkey] )
+        VAR currentYear = INT ( currentMonthKey / 100 )
+        VAR currentMonth = MOD ( currentMonthKey, 100 )
+        VAR previousMonthKey =
+            IF ( currentMonth = 1, ( currentYear - 1 ) * 100 + 12, currentYear * 100 + currentMonth - 1 )
+        RETURN
+            IF (
+                NOT ISBLANK ( currentMonthKey ),
+                CALCULATE (
+                    [Revenue],
+                    REMOVEFILTERS ( DimMonth ),
+                    TREATAS ( { previousMonthKey }, DimMonth[monthkey] )
+                )
+            )
+    MEASURE TripsDaily[Revenue MoM] =
+        VAR currentValue = [Revenue]
+        VAR previousValue = [Revenue PM]
+        RETURN IF ( NOT ISBLANK ( currentValue ) && NOT ISBLANK ( previousValue ), currentValue - previousValue )
     MEASURE TripsDaily[Revenue MoM %] =
-        IF ( NOT ISBLANK ( [Revenue] ), DIVIDE ( [Revenue] - [Revenue PM], [Revenue PM] ) )
+        VAR currentValue = [Revenue]
+        VAR previousValue = [Revenue PM]
+        RETURN
+            IF (
+                NOT ISBLANK ( currentValue ) && NOT ISBLANK ( previousValue ),
+                DIVIDE ( currentValue - previousValue, previousValue )
+            )
     MEASURE TripsDaily[Revenue PY] =
-        CALCULATE ( [Revenue], SAMEPERIODLASTYEAR ( DimDate[fulldate] ) )
-    // YoY chỉ có nghĩa khi đang xét MỘT năm (hoặc một khoảng trong một năm): nếu chọn cả 2024–2025,
-    // SAMEPERIODLASTYEAR lùi cả khoảng một năm và trộn hai kỳ, nên trả BLANK.
+        VAR currentMonthKey = SELECTEDVALUE ( DimMonth[monthkey] )
+        RETURN
+            IF (
+                NOT ISBLANK ( currentMonthKey ),
+                CALCULATE (
+                    [Revenue],
+                    REMOVEFILTERS ( DimMonth ),
+                    TREATAS ( { currentMonthKey - 100 }, DimMonth[monthkey] )
+                )
+            )
+    MEASURE TripsDaily[Revenue YoY] =
+        VAR currentValue = [Revenue]
+        VAR previousValue = [Revenue PY]
+        RETURN IF ( NOT ISBLANK ( currentValue ) && NOT ISBLANK ( previousValue ), currentValue - previousValue )
     MEASURE TripsDaily[Revenue YoY %] =
-        IF (
-            NOT ISBLANK ( [Revenue] ) && HASONEVALUE ( DimMonth[year] ),
-            DIVIDE ( [Revenue] - [Revenue PY], [Revenue PY] )
-        )
+        VAR currentValue = [Revenue]
+        VAR previousValue = [Revenue PY]
+        RETURN
+            IF (
+                NOT ISBLANK ( currentValue ) && NOT ISBLANK ( previousValue ),
+                DIVIDE ( currentValue - previousValue, previousValue )
+            )
     MEASURE TripsDaily[Trips PY] =
-        CALCULATE ( [Trips], SAMEPERIODLASTYEAR ( DimDate[fulldate] ) )
+        VAR currentMonthKey = SELECTEDVALUE ( DimMonth[monthkey] )
+        RETURN
+            IF (
+                NOT ISBLANK ( currentMonthKey ),
+                CALCULATE (
+                    [Trips],
+                    REMOVEFILTERS ( DimMonth ),
+                    TREATAS ( { currentMonthKey - 100 }, DimMonth[monthkey] )
+                )
+            )
+    MEASURE TripsDaily[Trips PM] =
+        VAR currentMonthKey = SELECTEDVALUE ( DimMonth[monthkey] )
+        VAR currentYear = INT ( currentMonthKey / 100 )
+        VAR currentMonth = MOD ( currentMonthKey, 100 )
+        VAR previousMonthKey =
+            IF ( currentMonth = 1, ( currentYear - 1 ) * 100 + 12, currentYear * 100 + currentMonth - 1 )
+        RETURN
+            IF (
+                NOT ISBLANK ( currentMonthKey ),
+                CALCULATE (
+                    [Trips],
+                    REMOVEFILTERS ( DimMonth ),
+                    TREATAS ( { previousMonthKey }, DimMonth[monthkey] )
+                )
+            )
+    MEASURE TripsDaily[Trips MoM] =
+        VAR currentValue = [Trips]
+        VAR previousValue = [Trips PM]
+        RETURN IF ( NOT ISBLANK ( currentValue ) && NOT ISBLANK ( previousValue ), currentValue - previousValue )
+    MEASURE TripsDaily[Trips MoM %] =
+        VAR currentValue = [Trips]
+        VAR previousValue = [Trips PM]
+        RETURN
+            IF (
+                NOT ISBLANK ( currentValue ) && NOT ISBLANK ( previousValue ),
+                DIVIDE ( currentValue - previousValue, previousValue )
+            )
+    MEASURE TripsDaily[Trips YoY] =
+        VAR currentValue = [Trips]
+        VAR previousValue = [Trips PY]
+        RETURN IF ( NOT ISBLANK ( currentValue ) && NOT ISBLANK ( previousValue ), currentValue - previousValue )
     MEASURE TripsDaily[Trips YoY %] =
-        IF (
-            NOT ISBLANK ( [Trips] ) && HASONEVALUE ( DimMonth[year] ),
-            DIVIDE ( [Trips] - [Trips PY], [Trips PY] )
-        )
+        VAR currentValue = [Trips]
+        VAR previousValue = [Trips PY]
+        RETURN
+            IF (
+                NOT ISBLANK ( currentValue ) && NOT ISBLANK ( previousValue ),
+                DIVIDE ( currentValue - previousValue, previousValue )
+            )
     MEASURE TripsDaily[Avg Revenue per Trip PY] = DIVIDE ( [Revenue PY], [Trips PY] )
     MEASURE TripsDaily[Avg Revenue per Trip YoY %] =
         IF (
@@ -139,12 +219,25 @@ DEFINE
             "Unreconciled", [Unreconciled Amount]
         )
     MEASURE TripsDaily[Component per Trip] = DIVIDE ( [Component Amount], [Trips] )
-    // Thay đổi của từng khoản trên mỗi chuyến so với cùng kỳ năm trước; các cột waterfall cộng lại bằng
+    // Thay đổi của từng khoản trên mỗi chuyến so với tháng liền trước; các cột cộng lại bằng
     // thay đổi của Avg Revenue per Trip.
     MEASURE TripsDaily[Component per Trip Change] =
         VAR cur = [Component per Trip]
-        VAR py = CALCULATE ( [Component per Trip], SAMEPERIODLASTYEAR ( DimDate[fulldate] ) )
-        RETURN IF ( HASONEVALUE ( DimMonth[year] ) && NOT ISBLANK ( cur ) && NOT ISBLANK ( py ), cur - py )
+        VAR currentMonthKey = SELECTEDVALUE ( DimMonth[monthkey] )
+        VAR currentYear = INT ( currentMonthKey / 100 )
+        VAR currentMonth = MOD ( currentMonthKey, 100 )
+        VAR previousMonthKey =
+            IF ( currentMonth = 1, ( currentYear - 1 ) * 100 + 12, currentYear * 100 + currentMonth - 1 )
+        VAR previousValue =
+            IF (
+                NOT ISBLANK ( currentMonthKey ),
+                CALCULATE (
+                    [Component per Trip],
+                    REMOVEFILTERS ( DimMonth ),
+                    TREATAS ( { previousMonthKey }, DimMonth[monthkey] )
+                )
+            )
+        RETURN IF ( NOT ISBLANK ( cur ) && NOT ISBLANK ( previousValue ), cur - previousValue )
 
     // ======================================================== HourlyActivity (A4, A2 mức giờ, 5b)
     // Mỗi chuyến có một dòng pickup và một dòng dropoff: luôn lọc một vai trò.
@@ -280,11 +373,11 @@ DEFINE
     MEASURE RoutesMonthly[Route Avg Distance (mi)] =
         DIVIDE ( SUM ( RoutesMonthly[total_distance] ), SUM ( RoutesMonthly[valid_distance_trips] ) )
     MEASURE RoutesMonthly[Route Avg Revenue per Trip] = DIVIDE ( [Route Revenue], [Route Trips] )
-    // Hạng của tuyến trong lựa chọn hiện tại (dùng với cột RoutesMonthly[route]); Top N: lọc Rank <= N.
+    // Hạng của tuyến theo route_key (PickupLocationID + DropoffLocationID); Top N: lọc Rank <= N.
     MEASURE RoutesMonthly[Route Rank] =
         IF (
-            HASONEVALUE ( RoutesMonthly[route] ),
-            RANKX ( ALLSELECTED ( RoutesMonthly[route] ), [Route Trips], , DESC, DENSE )
+            HASONEVALUE ( RoutesMonthly[route_key] ),
+            RANKX ( ALLSELECTED ( RoutesMonthly[route_key] ), [Route Trips], , DESC, DENSE )
         )
     // B5: lượt đón / trả theo khu vực. Quan hệ đang bật: pickup_locationsk -> DimLocation;
     // quan hệ dropoff_locationsk -> DimLocation để ở trạng thái inactive và bật bằng USERELATIONSHIP.
@@ -295,6 +388,15 @@ DEFINE
             USERELATIONSHIP ( RoutesMonthly[dropoff_locationsk], DimLocation[locationsk] )
         )
     MEASURE RoutesMonthly[Zone Net Inflow] = [Zone Dropoffs] - [Zone Pickups]
+    MEASURE RoutesMonthly[Zone Map Value] =
+        VAR selectedMode = SELECTEDVALUE ( MapMode[mode], "Pickup" )
+        RETURN
+            SWITCH (
+                selectedMode,
+                "Pickup", [Zone Pickups],
+                "Dropoff", [Zone Dropoffs],
+                [Zone Pickups]
+            )
 
     // ======================================================== Trang 6: tuyến & bản đồ (A7, B5)
     // Thời gian trung bình thay cho quãng đường trung bình trên trang này: một chuyến có quãng đường bất thường
@@ -304,12 +406,12 @@ DEFINE
     // Tỷ trọng của tuyến trong mọi chuyến của lựa chọn. REMOVEFILTERS trên cột route cũng bỏ bộ lọc Top N
     // của visual, nên mẫu số là tổng mọi tuyến chứ không phải tổng 10 tuyến đang hiện.
     MEASURE RoutesMonthly[Route Trip Share] =
-        DIVIDE ( [Route Trips], CALCULATE ( [Route Trips], REMOVEFILTERS ( RoutesMonthly[route] ) ) )
+        DIVIDE ( [Route Trips], CALCULATE ( [Route Trips], REMOVEFILTERS ( RoutesMonthly[route_key] ) ) )
     // Số tuyến (cặp tên khu vực đón → trả) có ít nhất một chuyến.
-    MEASURE RoutesMonthly[Route Count] = DISTINCTCOUNT ( RoutesMonthly[route] )
+    MEASURE RoutesMonthly[Route Count] = DISTINCTCOUNT ( RoutesMonthly[route_key] )
     // Mức tập trung: 10 tuyến đông nhất chiếm bao nhiêu phần trăm chuyến (hòa ở hạng 10 thì lấy cả nhóm hòa).
     MEASURE RoutesMonthly[Top 10 Routes Share] =
-        VAR t = TOPN ( 10, VALUES ( RoutesMonthly[route] ), [Route Trips], DESC )
+        VAR t = TOPN ( 10, VALUES ( RoutesMonthly[route_key] ), [Route Trips], DESC )
         RETURN DIVIDE ( CALCULATE ( [Route Trips], KEEPFILTERS ( t ) ), [Route Trips] )
     // Chuyến có quận đón khác quận trả (gồm cả chuyến đi/đến Outside of NYC và Unknown).
     MEASURE RoutesMonthly[Cross-Borough Trip Share] =
@@ -346,13 +448,11 @@ DEFINE
     MEASURE RoutesMonthly[Top Pickup Zone Share] =
         VAR t = TOPN ( 1, ADDCOLUMNS ( VALUES ( DimLocation[zone] ), "@v", [Zone Pickups] ), [@v], DESC )
         RETURN DIVIDE ( MAXX ( t, [@v] ), [Zone Pickups] )
-    // Cân bằng đón/trả của khu vực, từ -1 (chỉ có lượt đón) đến +1 (chỉ có lượt trả). Màu bản đồ dùng tỷ lệ
-    // thay cho số chuyến vì số chuyến lệch rất mạnh (trung vị 18 nghìn lượt đón, lớn nhất 3,9 triệu).
-    // Khu vực dưới 1.000 lượt trong lựa chọn trả BLANK (tỷ lệ của mẫu nhỏ dao động mạnh), hiện màu xám.
+    // Cân bằng đón/trả của khu vực, từ -1 (chỉ có lượt đón) đến +1 (chỉ có lượt trả).
     MEASURE RoutesMonthly[Zone Net Flow Ratio] =
         VAR p = [Zone Pickups]
         VAR d = [Zone Dropoffs]
-        RETURN IF ( p + d >= 1000, DIVIDE ( d - p, d + p ) )
+        RETURN DIVIDE ( d - p, d + p )
 
     // ======================================================== TripProfile (A5, B1, B3)
     MEASURE TripProfile[Profile Trips] = SUM ( TripProfile[total_trips] )

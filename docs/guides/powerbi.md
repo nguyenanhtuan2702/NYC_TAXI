@@ -81,35 +81,33 @@ Tất cả là một-nhiều (1 → *), lọc một chiều từ Dimension sang 
 1. Mở **DAX query view** (biểu tượng thứ tư ở thanh bên trái).
 2. Dán toàn bộ `powerbi/dax/measures.dax`, bấm **Run**: kết quả `EVALUATE` cuối file phải là `Trips` = 85.745.246 (bằng `Profile Trips`, `Route Trips`, `Pickup Trips`, `KPI Trips`).
 3. Bấm **Update model with changes** để thêm toàn bộ measure vào model.
-4. Đặt định dạng (Measure tools > Format): `%` cho các measure có `%`, `Share`, `Tip Rate`; tiền tệ USD cho `Revenue`, `Amount`, `per Trip` (tiền); số nguyên có dấu phân cách cho `Trips`, `Passengers`.
+4. Đặt định dạng (Measure tools > Format): `%` cho các measure có `%`, `Share`, `Tip Rate`; tiền tệ USD cho `Revenue`, `Amount`, `per Trip` (tiền); số nguyên có dấu phân cách cho `Trips`, `Passengers`. `Trips (Matrix)` dùng `COALESCE` để hiển thị 0 cho tổ hợp Borough × Payment Method không có giao dịch; không dùng measure này thay `Trips` ở nơi khác.
 
 ## 3. Các trang báo cáo
 
-> Bảng dưới đây là phác thảo ban đầu. Bản dựng cuối nằm trong template `powerbi/dashboard/NYC_Taxi_Dashboard.pbit`; khi hai nơi khác nhau, theo template.
+> Bảng dưới đây mô tả `powerbi/dashboard/Dash moi.pbip` trong checkout hiện tại. PBIT trong repo có cùng tên/thứ tự 7 trang nhưng chưa đồng bộ các visual mới hơn: ví dụ visual A3 trong PBIT vẫn là bảng “Payment type summary”, không phải Matrix. PBIP và sidecar `.Report`/`.SemanticModel` hiện chưa được Git theo dõi, nên nội dung hướng dẫn này chưa tái tạo được từ một bản clone mới. Không suy ra các chỉnh sửa PBIP đã có trong PBIT.
 
-Slicer chung đặt ở mọi trang (Sync slicers): `DimMonth[year]`, `DimMonth[yearmonth]` (hoặc `month`).
+Slicer không giống nhau trên mọi trang; dùng đúng trường được liệt kê cho từng trang.
 
-| Trang | Câu | Visual gợi ý |
+| Trang thực tế | Câu | Visual và trường/measure trong PBIP |
 |---|---|---|
-| **1. Tổng quan** | A1, A6, A8 | Thẻ KPI: `Trips`, `Passengers`, `Revenue`, `Avg Revenue per Trip`; biểu đồ đường `Trips` và `Passengers` theo `DimDate[fulldate]` (drill-down Năm → Tháng → Ngày: tạo hierarchy `year` > `month` > `fulldate` trong DimDate); bảng theo `DimLocation[borough]` (A6: `Trips`, `Passengers`, `Revenue`, `Avg Revenue per Trip`) |
-| **2. Doanh thu khu vực & hãng** | A2, 5b | Matrix: hàng `DimLocation[borough]` > `zone` (drill-down Zone → Borough), cột `DimVendor[vendorname]`, giá trị `Revenue`; biểu đồ vùng `Pickup Revenue` theo `HourlyActivity[hour]`, chú giải `HourlyActivity[borough]` (5b), slicer `HourlyActivity[timeslot]` |
-| **3. Thanh toán** | A3 | Biểu đồ cột chồng 100%: trục `DimMonth[yearmonth]`, chú giải `DimPaymentType[paymenttypename]`, giá trị `Trips`; slicer `DimLocation[borough]` |
-| **4. Thời điểm đón/trả** | A4 | Biểu đồ cột cụm `Pickup Trips`, `Dropoff Trips` theo `HourlyActivity[hour]`; ma trận nhiệt (Matrix + conditional formatting): hàng `DimDate[dayname]` (cột `HourlyActivity[dayname]` đã ẩn ở 2.3; `datesk` của mart giờ là ngày đón hoặc ngày trả theo vai trò nên vẫn đúng), cột `HourlyActivity[hour]`, giá trị `Pickup Trips` |
-| **5. Hồ sơ chuyến đi** | A5, B1 | Matrix: hàng `DimPassengerGroup[passengergroupname]`, cột `DimDistanceGroup[distancegroupname]`, giá trị `Profile Trips`, slicer `DimRateCode[ratecodename]` (A5); biểu đồ kết hợp theo `DimRateCode[ratecodename]`: cột `Profile Avg Tip Rate`, đường `Profile Avg Speed (mph)` (B1) |
-| **6. Tuyến & bản đồ** | A7, B5 | Bảng `RoutesMonthly[route]`, `Route Trips`, `Route Avg Duration (min)` (không dùng `Route Avg Distance (mi)`: có quãng đường bất thường), `Route Revenue`, lọc visual Top N = 10 theo `Route Trips` (hoặc `Route Rank` ≤ 10); Shape map lượt đón/trả theo khu vực (mục 4) |
-| **7. Xu hướng & so sánh kỳ** | B2, B3, B4 | Biểu đồ đường `KPI Revenue` và `KPI Trips` theo `DimMonth[yearmonth]`; cột `KPI Revenue YoY %` (B4); thẻ `Revenue May`, `Revenue June`, `Revenue June vs May %` với slicer năm, kèm bảng theo `DimVendor`/`DimRateCode`/`DimLocation[borough]` dùng các measure đó (B2); biểu đồ đường `Fare per Trip`, `Surcharges per Trip`, `Tip per Trip`, `Avg Distance per Trip (mi)` theo tháng (B3: doanh thu/chuyến tăng do thành phần nào). Bản dựng cuối dùng measure của `TripsDaily` (slicer Borough có tác dụng) và waterfall `Component per Trip Change` theo bảng `RevenueComponent` thay cho các đường theo tháng |
+| **Overview** | A1, A6, A8 | KPI `Trips`, `Passengers`, `Revenue`, `Avg Revenue per Trip`; biểu đồ `Monthly Trips`, `Monthly Revenue (USD)` và passenger totals; bảng `Activity by Borough (pickup)` dùng `DimLocation[borough]`, `Trips`, `Revenue`, `Passengers`, `Avg Revenue per Trip`, `Revenue Share`. Slicers: `DimMonth[year]`, `DimMonth[yearmonth]`, `DimLocation[borough]`. |
+| **Revenue by Zone & Vendor** | A2, 5b | `Revenue by Borough > Zone and Vendor`: hàng `HourlyActivity[borough]`, `[zone]`; cột `HourlyActivity[vendorname]`; giá trị `Pickup Revenue (Borough)`. Các visual khác dùng `Pickup Revenue (Borough)` theo Borough, Zone, Hour hoặc Year-Month; `Pickup Revenue Hour Share` cho ma trận Borough × Hour. Slicers: `HourlyActivity[fulldate]`, `[borough]`, `[vendorname]`, `[hour]`, `[zone]`. |
+| **Payment Methods** | A3 | Matrix `Trips by Borough and Payment Method`: hàng `DimLocation[borough]`, cột `DimPaymentType[paymenttypename]`, giá trị `TripsDaily[Trips (Matrix)]`; 5 Borough và danh mục thanh toán được giữ lại, tổ hợp rỗng hiện 0, Grand Total loại các location không thuộc Borough. Cùng trang còn có `Monthly share of trips by payment type` và `Payment mix by borough (pickup)`. Slicers: `DimMonth[year]`, `[yearmonth]`, `DimLocation[borough]`. |
+| **Pickup & Dropoff Timing** | A4 | Ma trận ngày trong tuần × giờ: hàng `DimDate[dayname]`, cột `HourlyActivity[hour]`, giá trị `Pickup Trips`, `Dropoff Trips`; biểu đồ tổng Pickup/Dropoff theo giờ và `Avg Daily Net Pickups` theo giờ/Borough. Slicers: `DimMonth[year]`, `[yearmonth]`, `DimLocation[borough]`. |
+| **Trip Profile** | A5, B1 | Matrix: hàng `TripProfile[ratecodename]`, `[passengergroupname]`; cột `[distancegroupname]`; giá trị `Profile Trips`. Bảng `Rate code summary` dùng các measure Profile; biểu đồ `Card tip rate by trip distance` dùng `Profile Avg Tip Rate`, tooltip có `Profile Avg Speed (mph)` và `Profile Trips`. Slicers: `TripProfile[pickup_borough]`, `DimMonth[year]`, `[yearmonth]`. |
+| **Routes & Map** | A7, B5a, B5b | `Busiest routes`: `RoutesMonthly[route_display]`, `Route Trips`, `Route Trip Share`, `Route Avg Duration (min)`, `Route Avg Revenue per Trip`; Top 10 theo chuyến. `Highest-revenue routes` là bảng riêng, Top 10 theo `Route Revenue`. `route_key` giữ định danh cặp LocationID, không phải nhãn hiển thị. Shape Map dùng `DimLocation[locationid]`, `Zone Map Value`, tooltip Pickup/Dropoff; slicers `DimMonth[year]`, `[yearmonth]`, `DimLocation[borough]`, `MapMode[mode]`. Không có visual bubble-map B5b riêng trong PBIP hiện tại. |
+| **Trends & Comparisons** | B2, B3, B4 | B2 `June vs May revenue change by pickup borough`: `Revenue June vs May`, tooltip May/June revenue và tỷ lệ; chọn một `DimMonth[year]`, bỏ `N/A`, `Unknown`, `EWR`. B3 waterfall `Component per Trip Change` theo `RevenueComponent[component]`. B4 `Revenue & Trips: MoM and YoY growth by month and year`: trục `DimMonth[yearmonth]`, hiển thị tỷ lệ Revenue/Trips MoM và YoY; tooltip có kỳ hiện tại, kỳ gốc và chênh lệch. Slicers: `DimMonth[year]`, `[yearmonth]`, `DimLocation[borough]`. Visual `Monthly revenue, 2025 vs 2024` riêng biệt (không phải B2) hiện vẫn có visual filter cố định 2024/2025 và không theo Year slicer. |
 
 ## 4. Bản đồ Taxi Zone (B5)
 
 **Shape map** (tô màu từng khu vực):
 1. File > Options > Preview features: bật **Shape map visual**, khởi động lại Power BI nếu được yêu cầu.
-2. Thêm visual Shape map: **Location** = `DimLocation[locationid]`, **Color saturation** = `Zone Pickups` (hoặc `Zone Dropoffs`, `Zone Net Inflow`).
+2. Trong PBIP hiện tại, **Location** = `DimLocation[locationid]`, màu = `RoutesMonthly[Zone Map Value]`; slicer `MapMode[mode]` chuyển Pickup/Dropoff. Tooltip có `Zone Pickups` và `Zone Dropoffs`; `Zone Net Inflow` chỉ là thông tin tooltip, không phải thước đo màu.
 3. Format > Map settings > Map type: **Custom map** > Add map type: chọn `powerbi/map_shapes/taxi_zones.topojson`.
 4. Mục **View map keys** phải hiện danh sách `LocationID`; nếu khóa không khớp (bản đồ xám), đổi Location sang `DimLocation[locationid]` kiểu Text.
 
-**Bản đồ bong bóng** (thay thế, không cần preview): visual Map hoặc Azure Map, Latitude = `DimLocation[latitude]`, Longitude = `DimLocation[longitude]`, Size = `Zone Pickups`, Tooltips = `zone`, `borough`.
-
-Mã 264 (Unknown) và 265 (Outside of NYC) không có hình nên không hiện trên bản đồ (~0,9% chuyến đi).
+LocationID 264/265 không có geometry trong TopoJSON và được đánh dấu `isonmap=false`; không tạo geometry thay thế. PBIP hiện tại không có visual bản đồ bong bóng B5b riêng.
 
 ## 5. Đối chiếu số liệu
 
@@ -123,11 +121,12 @@ Sau khi dựng xong, kiểm tra các giá trị sau (tính từ DuckDB ngày 18/
 | `Avg Speed (mph)` | 10,94 |
 | `Avg Tip Rate` | 21,88% |
 | `Revenue` theo quận | Manhattan 1.821,55 triệu; Queens 559,73 triệu; Brooklyn 66,30 triệu |
-| `Trips` theo thanh toán | Credit card 61.037.820; Unknown 13.525.379; Cash 9.776.108 |
+| Matrix Borough × Payment Method | Grand Total 5 Borough 85.491.590 (toàn NYC 85.745.246); Bronx 480.000; Brooklyn 2.141.981; Manhattan 74.799.227; Queens 8.064.659; Staten Island 5.723 |
+| Payment Method trong 5 Borough | Credit card 60.836.686; Cash 9.739.145; Flex Fare 13.518.959; Dispute 998.597; No charge 398.201; Unknown 2 |
 | Giờ cao điểm đón (`Pickup Trips`) | 18h: 6.121.334; 17h: 5.831.083 |
 | Khu vực đón nhiều nhất (`Zone Pickups`) | 237 Upper East Side South 3.914.225; 161 Midtown Center 3.861.733; 132 JFK Airport 3.826.639 |
-| B2 năm 2025 | `Revenue May` 123.319.399,64; `Revenue June` 117.898.926,26; `Revenue June vs May %` −4,40% |
-| B2 năm 2024 | `Revenue May` 106.909.224,54; `Revenue June` 100.121.367,53; −6,35% |
+| B2 năm 2025 (ví dụ kiểm tra) | May: 4.201.783 trips, 123.319.399,64 USD; June: 3.978.324 trips, 117.898.926,26 USD; thay đổi revenue −4,40% |
+| B2 năm 2024 (ví dụ kiểm tra) | May: 3.662.559 trips, 106.909.224,54 USD; June: 3.476.120 trips, 100.121.367,53 USD; thay đổi revenue −6,35% |
 | B1 (`Profile Avg Tip Rate`, `Profile Avg Speed (mph)`) | Standard rate 23,69%, 10,19 mph; JFK 20,03%, 22,29 mph |
 
 Lệch so với bảng này thường do: thiếu quan hệ hoặc quan hệ sai chiều, slicer đang lọc, hoặc cộng `HourlyActivity` không lọc vai trò.
@@ -142,4 +141,4 @@ Lệch so với bảng này thường do: thiếu quan hệ hoặc quan hệ sai
      Data As Of = "Data as of " & FORMAT ( MAX ( DataFreshness[exported_at_local] ), "yyyy-mm-dd HH:mm" ) & " (UTC+7)"
      ```
   3. Đặt Card ở góc trên bên phải mỗi trang, chỗ trống ngang hàng tiêu đề trang: Format > General > Properties: X `1024`, Y `16`, Width `240`, Height `36`. Tắt nền, viền, nhãn category; giá trị căn phải, chữ 9 pt, màu `#8A94A3`. Mép phải (1264) thẳng với mép phải các bảng rộng 1048 px. Làm ở một trang rồi copy (Ctrl+C / Ctrl+V) sang các trang khác; Power BI giữ nguyên vị trí. Không đặt ở cuối thanh bên trái: ô ghi chú đã chiếm từ y 552 đến hết trang.
-- **Lưu file:** `powerbi/dashboard/NYC_Taxi_Dashboard.pbix` chứa cả dữ liệu đã nạp (khoảng 125 MB, vượt giới hạn 100 MB của GitHub) và bị `.gitignore` bỏ qua. File đưa vào git là template **File > Export > Power BI template**: `powerbi/dashboard/NYC_Taxi_Dashboard.pbit` (khoảng 330 KB: chỉ model, truy vấn, measure, báo cáo, không có dữ liệu). Mở `.pbit` thì Power BI hỏi `RepoFolder` (thư mục gốc repo), rồi nạp lại từ `data/bi/*.parquet`, nên cần chạy `.\tasks.ps1 export-bi` trước.
+- **Lưu file:** `powerbi/dashboard/NYC_Taxi_Dashboard.pbix` chứa cả dữ liệu đã nạp (khoảng 125 MB, vượt giới hạn 100 MB của GitHub) và bị `.gitignore` bỏ qua. PBIT `powerbi/dashboard/NYC_Taxi_Dashboard.pbit` là template trong repo, chỉ chứa model, truy vấn, measure và báo cáo; mở file sẽ hỏi `RepoFolder` rồi nạp lại `data/bi/*.parquet`, nên cần chạy `.\tasks.ps1 export-bi` trước. PBIT hiện chưa được đồng bộ với PBIP `Dash moi` trong checkout; PBIP và sidecar chưa được Git theo dõi. Xem ghi chú ở mục 3 trước khi dùng PBIT như bản dựng cuối.

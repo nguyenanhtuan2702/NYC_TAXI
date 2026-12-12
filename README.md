@@ -21,15 +21,16 @@ DuckDB  raw.yellow_tripdata, raw.taxi_zone_lookup, control.etl_control
 data/bi/*.parquet  ──►  Power BI (dashboard 7 trang)
 ```
 
-Toàn bộ chuỗi trên là pipeline Mage `nyc_taxi_e2e`, chạy tự động 03:00 ngày 2 hằng tháng (giờ VN), có retry, timeout và cảnh báo khi lỗi.
+Repository có cấu hình Mage trigger `monthly_e2e` ở trạng thái `active` trong `mage/pipelines/nyc_taxi_e2e/triggers.yaml`, lịch 03:00 ngày 2 hằng tháng (giờ Việt Nam), kèm retry, timeout và callback cảnh báo. Đây là cấu hình trong checkout, không chứng minh Mage đang chạy; lịch chỉ thực thi khi Docker và Mage hoạt động vào thời điểm đã hẹn. Checkout hiện không có `.github/workflows/`, vì vậy không có GitHub Actions CI workflow được cấu hình.
 
 | Thành phần | Công nghệ | Vai trò |
 |---|---|---|
 | Orchestration, ingestion | Mage 0.9.79 (Docker) | Pipeline nạp dữ liệu và pipeline end-to-end theo lịch |
 | Kho dữ liệu | DuckDB 1.5 (một file `data/warehouse/nyc_taxi.duckdb`) | Lưu `raw`, `stage`, `dds`, `olap` |
-| Transform, test | dbt-core 1.12 + dbt-duckdb 1.11 (venv riêng `/opt/dbt` trong container) | Staging, snapshot SCD2, Dimension/Fact, OLAP mart, 98 test |
+| Transform, test | dbt-core 1.12 + dbt-duckdb 1.11 (venv riêng `/opt/dbt` trong container) | Staging, snapshot SCD2, Dimension/Fact, OLAP mart và dbt tests |
 | Kiểm tra chất lượng | `tests/run_quality_tests.py` (chỉ đọc) | Đối chiếu xuyên tầng `raw → stage → dds → olap` |
 | Báo cáo | Power BI Desktop | Đọc Parquet do pipeline xuất; template `.pbit` trong repo |
+| CI | Không có `.github/workflows/` trong checkout | dbt tests và runner QA là các bước của Mage pipeline, không phải GitHub Actions |
 
 ## Kết quả
 
@@ -38,8 +39,8 @@ Toàn bộ chuỗi trên là pipeline Mage `nyc_taxi_e2e`, chạy tự động 0
 | Dòng `raw` (24 tháng) | 89.892.322 |
 | Dòng Fact hợp lệ | 85.745.246 (95,39%) |
 | Khóa Unknown (`-1`) trong Fact | 0 |
-| `dbt build` | 98/98 PASS |
-| Runner QA `full` | 53 PASS, 0 FAIL |
+| `dbt build` | Lượt gần nhất (`run_results.json`, 12/12/2026): 17 model + 3 seed + 1 snapshot SUCCESS; 123 test + 7 unit test PASS |
+| Runner QA `all` | 57 PASS, 0 FAIL, 0 BLOCKED (bản ghi ngày 12/12/2026) |
 | Pipeline `nyc_taxi_e2e` khi không có tháng mới | khoảng 140 giây |
 
 ## Yêu cầu
@@ -133,4 +134,4 @@ git push -u origin feat/<pham-vi>
 git checkout main; git pull --ff-only; .\tasks.ps1 prune-branches
 ```
 
-Quy ước commit: `<type>(<scope>): <mô tả ngắn>`, type thường dùng `feat`, `fix`, `docs`, `test`, `chore`, `refactor`; scope như `mage`, `dbt`, `fact`, `olap`, `powerbi`, `pipeline`, `docs`.
+Quy ước commit: `<type>(<scope>): <mô tả ngắn>`, type thường dùng `feat`, `fix`, `docs`, `test`, `chore`, `refactor`; scope như `mage`, `dbt`, `fact`, `olap`, `powerbi`, `pipeline`, `docs`. Đây là hướng dẫn Git/PR, không phải quy trình CI/CD tự động; hiện không có GitHub Actions workflow trong checkout.
