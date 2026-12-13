@@ -8,12 +8,12 @@ Pipeline Mage `nyc_taxi_e2e` chạy toàn bộ luồng dữ liệu theo thứ t�
 | 2 | `data_exporters/export_zone_lookup.py` | Thay toàn bộ `raw.taxi_zone_lookup` | Full refresh; snapshot SCD2 ở bước 4 chỉ tạo phiên bản mới khi khu vực đổi |
 | 3 | `data_exporters/load_trips_to_raw.py` | Nạp `raw.yellow_tripdata` cho các tháng 2024–2025 **chưa** SUCCESS, và nạp lại tháng đã SUCCESS nếu TLC đã phát hành lại file | Tháng không đổi in `[SKIP]`; file thiếu tự tải từ TLC; thiếu cột bắt buộc thì FAILED (xem mục "Bảo vệ dữ liệu nguồn") |
 | 4 | `custom/run_dbt_build.py` | `dbt build`: snapshot, staging, Dimension, Fact, OLAP mart và mọi test dbt | Gọi `/opt/dbt/bin/dbt` bằng subprocess (dbt nằm trong venv riêng). Fact incremental: không có batch mới thì không nạp lại |
-| 5 | `custom/run_quality_checks.py` | Runner QA chỉ đọc (`tests/run_quality_tests.py`) | Có FAIL thì **dừng**, không xuất dữ liệu sai cho Power BI; BLOCKED chỉ cảnh báo |
+| 5 | `custom/run_quality_checks.py` | Runner QA chỉ đọc (`tests/run_quality_tests.py`) | Có FAIL hoặc kiểm tra **bắt buộc** bị BLOCKED thì **dừng**, không xuất dữ liệu cho Power BI; BLOCKED ở kiểm tra không bắt buộc chỉ cảnh báo (xem `testing.md`) |
 | 6 | `custom/export_powerbi.py` | Xuất mart + Dimension ra `data/bi/*.parquet` | Power BI: Home > Refresh |
 
 Các bước chạy tuần tự trong một lượt, nên tại mỗi thời điểm chỉ một tiến trình mở file DuckDB để ghi.
 
-**Vì sao bước 4 là block custom, không phải block dbt của Mage.** Block dbt của Mage chạy bản dbt cài sẵn trong môi trường Python của Mage. Trong image Mage 0.9.79 đó là dbt-core **1.8.7** + dbt-duckdb **1.8.4** (kiểm tra bằng `pip list` trong container). Project dùng dbt-core **1.12.7** + dbt-duckdb **1.11.1** trong venv `/opt/dbt`:
+**Vì sao bước 4 là block custom, không phải block dbt của Mage.** Block dbt của Mage chạy bản dbt cài sẵn trong môi trường Python của Mage. Trong image Mage 0.9.79 đó là dbt-core **1.8.7** + dbt-duckdb **1.8.4** (kiểm tra bằng `pip list` trong container). Project dùng dbt-core **1.12.8** + dbt-duckdb **1.11.1** trong venv `/opt/dbt`:
 - **Snapshot không chạy được:** `dbt/snapshots/snap_taxi_zone_lookup.yml` khai báo snapshot bằng YAML (`relation:`, `hard_deletes:`), cú pháp chỉ có từ dbt 1.9. Với dbt 1.8, snapshot này (nguồn của `dim_location` SCD2) không chạy.
 - **Không nâng được dbt trong Mage:** nâng dbt trong môi trường Mage lên 1.12 cần `click>=8.3`, làm hỏng CLI của Mage (`typer 0.9`, `click 8.1`). Đây là lý do dbt được tách ra venv riêng.
 - **Hai phiên bản dùng chung một project:** chạy song song hai phiên bản dbt trên cùng `dbt/target` dễ làm hỏng `partial_parse` / `manifest.json`.
@@ -95,13 +95,13 @@ Xem hoặc tạm dừng trigger: giao diện Mage > `nyc_taxi_e2e` > **Triggers*
 - Máy tắt hoặc ngủ đúng giờ hẹn thì lượt đó **không được chạy bù**; chạy tay bằng `.\tasks.ps1 e2e`.
 - Không mở file DuckDB để ghi (DBeaver, `dbt` chạy tay) vào giờ hẹn. Power BI không ảnh hưởng vì đọc Parquet.
 
-**Phạm vi dữ liệu:** ingestion, staging và Fact giới hạn chuyến đi 2024–2025. Khi tất cả 24 tháng đã nạp, mỗi lượt theo lịch bỏ qua bước nạp, build lại staging/Dimension/mart, chạy test, QA và xuất lại Parquet. Muốn nạp tháng mới (2026 trở đi) phải mở rộng phạm vi ở `load_trips_to_raw.py` (danh sách tháng), cờ `is_pickup_out_of_period` của staging và `dim_date`.
+**Phạm vi dữ liệu:** ingestion, staging và Fact giới hạn chuyến đi 2024–2025. Khi tất cả 24 tháng đã nạp, mỗi lượt theo lịch bỏ qua bước nạp, build lại staging/Dimension/mart, chạy test, QA và xuất lại Parquet. Muốn nạp tháng mới (2026 trở đi): sửa **một chỗ** là `dbt/seeds/analysis_period.csv` (#32). Bộ nạp, staging, `dim_date`, runner QA và script tải đều đọc file này; sau đó chạy `dbt build --full-refresh` rồi `.\tasks.ps1 e2e`.
 
 ## Khi một bước lỗi
 
 | Bước | Xem ở đâu | Thường gặp |
 |---|---|---|
-| Nạp chuyến đi | Log block; `select * from control.etl_control order by batch_id desc` | TLC chưa có file (HTTP 403/404), mất mạng: chạy lại sau. `Schema drift: file thiếu cột bắt buộc ...`: cập nhật `TARGET` trong `load_trips_to_raw.py` (map tên cột mới), rồi nạp lại file đó |
+| Nạp chuyến đi | Log block; `select * from control.etl_control order by batch_id desc` | TLC chưa có file (HTTP 403/404), mất mạng: chạy lại sau. `Schema drift: file thiếu cột bắt buộc ...`: sửa cột `source_column` trong `dbt/seeds/raw_trip_column_mapping.csv` (#35, không sửa code), rồi nạp lại file đó |
 | dbt build | Log block; `dbt/logs/dbt.log`, `dbt/target/run_results.json` | Test dbt FAIL; file DuckDB bị khóa vì tiến trình khác đang mở |
 | QA | `docs/test_plans_and_logs/runs/run_<thời điểm>.md` | Kiểm tra FAIL: xem cột "Thực tế" |
 | Xuất Power BI | Log block | File DuckDB bị khóa |

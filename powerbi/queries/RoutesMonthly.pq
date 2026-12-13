@@ -2,7 +2,10 @@
 let
     Source = Parquet.Document(File.Contents(RepoFolder & "\data\bi\mart_routes_monthly.parquet")),
     WithMonthKey = Table.AddColumn(Source, "monthkey", each [year] * 100 + [month], Int64.Type),
-    WithRoute = Table.AddColumn(WithMonthKey, "route",
-        each [pickup_zone] & " → " & [dropoff_zone], type text)
+    WithRouteKey = Table.AddColumn(WithMonthKey, "route_key",
+        each Text.From([pickup_locationid]) & " → " & Text.From([dropoff_locationid]), type text),
+    WithRouteDisplay = Table.AddColumn(WithRouteKey, "route_display",
+        each [pickup_zone] & " (" & Text.From([pickup_locationid]) & ") → "
+            & [dropoff_zone] & " (" & Text.From([dropoff_locationid]) & ")", type text)
 in
-    WithRoute
+    WithRouteDisplay

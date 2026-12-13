@@ -16,17 +16,24 @@ Thêm --include-large-scans để chạy các kiểm tra quét toàn bộ stagin
 
 Runner KHÔNG chạy ETL, DDL hay DML: database mở bằng duckdb.connect(read_only=True),
 mọi lệnh ghi sẽ bị DuckDB từ chối. Kết quả lưu ở docs/test_plans_and_logs/runs/.
-Mã thoát: 0 = không có FAIL/BLOCKED, 1 = có FAIL, 2 = có BLOCKED.
+
+Kiểm tra bắt buộc: mọi kiểm tra đều bắt buộc, trừ các mã trong OPTIONAL_TESTS. Kiểm tra bắt buộc
+bị BLOCKED nghĩa là chưa chứng minh được dữ liệu đúng, nên bị xử lý như lỗi (pipeline dừng,
+không xuất dữ liệu cho Power BI). Kiểm tra không bắt buộc bị BLOCKED chỉ là cảnh báo.
+Mã thoát: 0 = không có FAIL/BLOCKED, 1 = có FAIL, 2 = chỉ có BLOCKED ở kiểm tra không bắt buộc,
+3 = có kiểm tra bắt buộc bị BLOCKED (không có FAIL).
 """
 
 from __future__ import annotations
 
 import argparse
+import csv
 import json
+import re
 import os
 import subprocess
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from shutil import which
 from typing import Any, Callable
@@ -35,6 +42,18 @@ ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "docs" / "test_plans_and_logs" / "runs"
 DEFAULT_DB = ROOT / "data" / "warehouse" / "nyc_taxi.duckdb"
 STATUSES = ["PASS", "FAIL", "BLOCKED", "NOT RUN", "NOT APPLICABLE"]
+
+# Kiểm tra KHÔNG bắt buộc (mã -> lý do). Mọi mã khác đều bắt buộc, kể cả kiểm tra thêm sau này:
+# muốn một kiểm tra mới không chặn pipeline thì phải khai báo ở đây kèm lý do.
+OPTIONAL_TESTS = {
+    "PF-COMPOSE-01": "Chỉ kiểm tra cú pháp docker-compose.yml trên máy host; không liên quan đến dữ liệu",
+}
+
+EXIT_OK, EXIT_FAIL, EXIT_BLOCKED_OPTIONAL, EXIT_BLOCKED_MANDATORY = 0, 1, 2, 3
+
+
+def is_mandatory(test_id: str) -> bool:
+    return test_id not in OPTIONAL_TESTS
 
 REQUIRED_FILES = [
     "docker-compose.yml",
@@ -56,7 +75,46 @@ REQUIRED_FILES = [
     "dbt/snapshots/snap_taxi_zone_lookup.yml",
     "dbt/models/dds/facts/fact_taxi_trips.sql",
     "data/reference/taxi_zone_lookup.csv",
+    "dbt/seeds/analysis_period.csv",
+    "dbt/seeds/raw_trip_column_mapping.csv",
 ]
+
+# Cấu hình dùng chung (#32, #35): đọc thẳng file CSV trong dbt/seeds (cùng nguồn với Mage và dbt).
+PERIOD_FILE = ROOT / "dbt" / "seeds" / "analysis_period.csv"
+MAPPING_FILE = ROOT / "dbt" / "seeds" / "raw_trip_column_mapping.csv"
+MONTH_START = re.compile(r"(\d{4})-(0[1-9]|1[0-2])-01")
+
+
+def add_months(d: date, n: int) -> date:
+    y, m = divmod(d.month - 1 + n, 12)
+    return date(d.year + y, m + 1, 1)
+
+
+def analysis_period() -> tuple[date, date]:
+    """(ngày đầu kỳ, ngày đầu tháng NGAY SAU tháng cuối) đọc từ analysis_period.csv; lỗi nếu file sai."""
+    with PERIOD_FILE.open(encoding="utf-8-sig", newline="") as f:
+        rows = list(csv.DictReader(f))
+    if len(rows) != 1:
+        raise ValueError(f"{PERIOD_FILE.name}: cần đúng 1 dòng, đang có {len(rows)}")
+    values = []
+    for field in ("start_month", "end_month"):
+        text = (rows[0].get(field) or "").strip()
+        if not MONTH_START.fullmatch(text):
+            raise ValueError(f"{PERIOD_FILE.name}: {field}={text!r} phải là ngày đầu tháng YYYY-MM-01")
+        values.append(date.fromisoformat(text))
+    start, end_month = values
+    if start > end_month:
+        raise ValueError(f"{PERIOD_FILE.name}: start_month sau end_month")
+    return start, add_months(end_month, 1)
+
+
+def dimdate_expected_rows() -> int | None:
+    """Số dòng DimDate: mỗi ngày từ đầu kỳ tới hết tháng sau tháng cuối, cộng dòng Unknown."""
+    try:
+        start, end = analysis_period()
+    except Exception:
+        return None  # PF-CFG-01 báo lỗi cấu hình
+    return (add_months(end, 1) - start).days + 1
 
 # Hợp đồng schema tầng raw (theo sql/ddl/02_create_raw.sql, kiểu DuckDB).
 RAW_CONTRACT = {
@@ -91,11 +149,11 @@ RELATIONS = {
 DIMENSIONS = [
     {"name": "DimDate", "table": "dds.dimdate", "sk": "datesk", "natural": ["fulldate"],
      "cols": ["datesk", "fulldate", "day", "dayofweek", "dayname", "weekofyear", "month", "monthname", "quarter", "year"],
-     "expected_count": 763},  # 2024-01-01 .. 2026-01-31 + Unknown
+     "expected_count": dimdate_expected_rows()},  # theo analysis_period.csv: 2024-01-01 .. 2026-01-31 + Unknown = 763
     {"name": "DimTime", "table": "dds.dimtime", "sk": "timesk", "natural": ["hour", "minute"],
      "cols": ["timesk", "hour", "minute", "timeofday", "timeslot"], "expected_count": 1441},
     {"name": "DimLocation", "table": "dds.dimlocation", "sk": "locationsk", "natural": ["locationid", "versionno"],
-     "cols": ["locationsk", "locationid", "borough", "zone", "servicezone", "versionno", "validfrom", "validto", "iscurrent"],
+     "cols": ["locationsk", "locationid", "borough", "zone", "servicezone", "versionno", "validfrom", "validto", "iscurrent", "isonmap"],
      "expected_count": None},
     {"name": "DimVendor", "table": "dds.dimvendor", "sk": "vendorsk", "natural": ["vendorid"],
      "cols": ["vendorsk", "vendorid", "vendorname"], "expected_count": None},
@@ -121,6 +179,41 @@ FACT_KEYS = {
     "distancegroupsk": ("dds.dimdistancegroup", "distancegroupsk"),
 }
 
+# Hợp đồng cột của OLAP mart: các cột Power BI dùng (template .pbit, powerbi/dax/measures.dax).
+# Mart được phép có thêm cột; thiếu hoặc đổi tên một cột trong danh sách thì trang dashboard lỗi khi refresh.
+OLAP_MEASURES = [
+    "total_trips", "total_passengers", "valid_passenger_trips", "total_distance", "valid_distance_trips",
+    "total_duration_minutes", "valid_duration_trips", "valid_speed_trips", "sum_trip_speed",
+    "valid_tip_rate_trips", "sum_trip_tip_rate", "credit_tip_amount", "credit_fare_amount",
+    "fare_amount", "extra", "mta_tax", "tip_amount", "tolls_amount", "improvement_surcharge",
+    "congestion_surcharge", "airport_fee", "cbd_congestion_fee", "total_revenue",
+]
+MART_CONTRACT = {
+    "olap.mart_trips_daily": [
+        "datesk", "fulldate", "year", "quarter", "month", "monthname", "weekofyear", "day", "dayofweek",
+        "dayname", "locationsk", "locationid", "borough", "zone", "servicezone", "vendorsk", "vendorname",
+        "paymenttypesk", "paymenttypename", "ratecodesk", "ratecodename", *OLAP_MEASURES],
+    # #6: zone và hãng xe để lọc trang Revenue by Zone & Vendor theo ngày/giờ.
+    "olap.mart_hourly_activity": [
+        "activity_role", "datesk", "fulldate", "year", "month", "monthname", "dayofweek", "dayname",
+        "hour", "timeofday", "timeslot", "locationsk", "locationid", "borough", "zone", "vendorsk",
+        "vendorname", "total_trips", "total_passengers", "total_revenue"],
+    "olap.mart_routes_monthly": [
+        "year", "month", "pickup_locationsk", "pickup_locationid", "pickup_borough", "pickup_zone",
+        "dropoff_locationsk", "dropoff_locationid", "dropoff_borough", "dropoff_zone", *OLAP_MEASURES],
+    # #12: pickup_borough cho slicer quận; #7: valid_speed_distance/hours cho vận tốc tổng thể B1.
+    "olap.mart_trip_profile": [
+        "year", "month", "pickup_borough", "passengergroupsk", "passengergroupcode", "passengergroupname",
+        "ratecodesk", "ratecodename", "distancegroupsk", "distancegroupcode", "distancegroupname",
+        "paymenttypesk", "paymenttypename", *OLAP_MEASURES, "valid_speed_distance", "valid_speed_hours"],
+    "olap.mart_monthly_kpi": [
+        "month_start", "year", "month", "monthname", *OLAP_MEASURES, "avg_revenue_per_trip",
+        "avg_fare_per_trip", "avg_surcharges_per_trip", "avg_tip_per_trip", "avg_distance_per_trip",
+        "avg_duration_minutes", "avg_passengers_per_trip", "avg_speed_mph", "avg_tip_rate",
+        "prev_month_trips", "prev_month_revenue", "trip_growth_mom", "revenue_growth_mom",
+        "same_month_ly_trips", "same_month_ly_revenue", "trip_growth_yoy", "revenue_growth_yoy"],
+}
+
 SCOPES = ["raw", "stage", "dimension", "fact", "olap"]
 
 
@@ -138,20 +231,35 @@ class Reporter:
             actual: Any = None, note: str = "", duration_ms: int | None = None) -> None:
         assert status in STATUSES, status
         self.tests.append({"test_id": test_id, "name": name, "layer": layer, "status": status,
-                           "expected": expected, "actual": actual, "note": note, "duration_ms": duration_ms})
+                           "mandatory": is_mandatory(test_id), "expected": expected, "actual": actual,
+                           "note": note, "duration_ms": duration_ms})
 
     def counts(self) -> dict[str, int]:
         return {key: sum(1 for t in self.tests if t["status"] == key) for key in STATUSES}
+
+    def blocked(self, mandatory: bool) -> list[dict[str, Any]]:
+        return [t for t in self.tests if t["status"] == "BLOCKED" and t["mandatory"] == mandatory]
 
     def overall(self) -> str:
         c = self.counts()
         if c["FAIL"]:
             return "FAIL"
-        if c["BLOCKED"]:
+        if self.blocked(mandatory=True):
             return "BLOCKED"
+        if self.blocked(mandatory=False):
+            return "WARN"
         if c["NOT RUN"]:
             return "PARTIAL"
         return "PASS"
+
+    def exit_code(self) -> int:
+        if self.counts()["FAIL"]:
+            return EXIT_FAIL
+        if self.blocked(mandatory=True):
+            return EXIT_BLOCKED_MANDATORY
+        if self.blocked(mandatory=False):
+            return EXIT_BLOCKED_OPTIONAL
+        return EXIT_OK
 
     def save(self) -> tuple[Path, Path]:
         RESULTS.mkdir(parents=True, exist_ok=True)
@@ -162,7 +270,9 @@ class Reporter:
             "run_id": self.run_id, "started_at_utc": self.started.isoformat(),
             "finished_at_utc": finished.isoformat(), "engine": "duckdb", "suite": self.suite,
             "scope": self.scope, "read_only": True, "large_table_scans_enabled": self.include_large_scans,
-            "overall_status": self.overall(), "counts": self.counts(), "tests": self.tests,
+            "overall_status": self.overall(), "exit_code": self.exit_code(), "counts": self.counts(),
+            "blocked_mandatory": [t["test_id"] for t in self.blocked(mandatory=True)],
+            "optional_tests": OPTIONAL_TESTS, "tests": self.tests,
         }
         json_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8")
         c = self.counts()
@@ -174,16 +284,21 @@ class Reporter:
             "## Tổng hợp", "",
             "| " + " | ".join(STATUSES) + " |", "|" + "---:|" * len(STATUSES),
             "| " + " | ".join(str(c[s]) for s in STATUSES) + " |", "",
+            f"- BLOCKED ở kiểm tra bắt buộc: **{len(self.blocked(mandatory=True))}**"
+            f" (chặn xuất dữ liệu); không bắt buộc: {len(self.blocked(mandatory=False))} (chỉ cảnh báo)",
+            "- Kiểm tra không bắt buộc: " + "; ".join(f"`{k}` ({v})" for k, v in OPTIONAL_TESTS.items()), "",
             "## Kết quả", "",
-            "| Mã | Tầng | Trạng thái | Kiểm tra | Kỳ vọng | Thực tế / ghi chú | ms |",
-            "|---|---|---|---|---|---|---:|",
+            "| Mã | Tầng | Bắt buộc | Trạng thái | Kiểm tra | Kỳ vọng | Thực tế / ghi chú | ms |",
+            "|---|---|:---:|---|---|---|---|---:|",
         ]
         for t in self.tests:
             detail = " ".join(str(x) for x in [t["actual"], t["note"]] if x not in (None, ""))
             detail = detail.replace("|", "\\|").replace("\n", " ")
             expected = str(t["expected"]).replace("|", "\\|").replace("\n", " ")
             ms = "" if t["duration_ms"] is None else str(t["duration_ms"])
-            lines.append(f"| {t['test_id']} | {t['layer']} | **{t['status']}** | {t['name']} | {expected} | {detail} | {ms} |")
+            mandatory = "✔" if t["mandatory"] else ""
+            lines.append(f"| {t['test_id']} | {t['layer']} | {mandatory} | **{t['status']}** | {t['name']} "
+                         f"| {expected} | {detail} | {ms} |")
         lines += ["", f"Tạo lúc {finished.isoformat()} (UTC). Không chạy ETL, DDL hay DML.", ""]
         md_path.write_text("\n".join(lines), encoding="utf-8")
         return json_path, md_path
@@ -206,6 +321,37 @@ def timed(r: Reporter, test_id: str, name: str, layer: str, expected: str,
 # --------------------------------------------------------------------------- tiện ích DB
 def db_path() -> Path:
     return Path(os.environ.get("DUCKDB_PATH") or DEFAULT_DB)
+
+
+def row_number_moments_sql(relation: str, file_col: str, row_col: str) -> str:
+    """File có số thứ tự dòng không phải đúng 1..N (trả về tên file lỗi).
+
+    Ngoài min = 1, max = N và tổng = N(N+1)/2, so thêm tổng bình phương = N(N+1)(2N+1)/6.
+    Chỉ so tổng thì một dòng trùng có thể bù đúng một dòng mất (vd nạp trùng dòng 12 và 18,
+    mất dòng 10 và 20: số dòng, min, max, tổng đều không đổi). Muốn lọt qua cả tổng bình phương
+    thì các dòng trùng và dòng mất phải trùng cả hai tổng, cần ít nhất 3 cặp được chọn đặc biệt.
+    Chia nguyên (//) để so trên HUGEINT: phép / của DuckDB trả DOUBLE, mất chính xác khi > 2^53.
+    Chạy dưới 2 giây trên ~90 triệu dòng; kiểm tra chắc chắn tuyệt đối là row_number_distinct_sql.
+    """
+    return f"""
+        select {file_col} from {relation} group by 1
+        having min({row_col}) <> 1 or max({row_col}) <> count(*)
+            or sum({row_col}) <> count(*)::hugeint * (count(*) + 1) // 2
+            or sum({row_col}::hugeint * {row_col})
+               <> count(*)::hugeint * (count(*) + 1) * (2 * count(*) + 1) // 6
+    """
+
+
+def row_number_distinct_sql(relation: str, file_col: str, row_col: str) -> str:
+    """File có số thứ tự dòng bị trùng (đếm distinct, ~25-30 s trên ~90 triệu dòng).
+
+    Kết hợp với min = 1, max = N của row_number_moments_sql: N số khác nhau nằm trong [1, N]
+    thì đúng là 1..N, nên không thể có dòng trùng bù dòng mất.
+    """
+    return f"""
+        select {file_col} from {relation} group by 1
+        having count(distinct {row_col}) <> count(*)
+    """
 
 
 def q(conn: Any, sql: str, params: list[Any] | None = None) -> list[tuple[Any, ...]]:
@@ -233,11 +379,39 @@ def columns(conn: Any, relation: str) -> dict[str, tuple[str, str]]:
 
 
 # --------------------------------------------------------------------------- preflight
+def run_config_check(r: Reporter) -> None:
+    """PF-CFG-01 (#32, #35): hai file cấu hình đọc được và mapping khớp hợp đồng schema raw."""
+    problems = []
+    try:
+        start, end = analysis_period()
+        period = f"kỳ {start:%Y-%m}..{add_months(end, -1):%Y-%m}"
+    except Exception as e:  # noqa: BLE001
+        problems.append(str(e))
+        period = "kỳ lỗi"
+    try:
+        with MAPPING_FILE.open(encoding="utf-8-sig", newline="") as f:
+            mapping = {row["target_column"].strip(): row["data_type"].strip().upper() for row in csv.DictReader(f)}
+        contract = {c: t for c, t in RAW_CONTRACT["raw.yellow_tripdata"].items()
+                    if c not in ("source_file_name", "source_row_number", "batch_id", "load_datetime")}
+        if mapping != contract:
+            diff = sorted(set(mapping.items()) ^ set(contract.items()))
+            problems.append(f"mapping khác hợp đồng raw: {diff}")
+    except Exception as e:  # noqa: BLE001
+        problems.append(f"{MAPPING_FILE.name}: {e}")
+    r.add("PF-CFG-01", "Cấu hình kỳ phân tích và mapping cột hợp lệ", "Preflight",
+          "PASS" if not problems else "FAIL",
+          "analysis_period.csv đúng 1 dòng, ngày đầu tháng; raw_trip_column_mapping.csv khớp hợp đồng raw.yellow_tripdata",
+          actual=f"{period}; mapping {len(RAW_CONTRACT['raw.yellow_tripdata']) - 4} cột" if not problems
+          else "; ".join(problems))
+
+
 def run_static_preflight(r: Reporter) -> None:
     missing = [name for name in REQUIRED_FILES if not (ROOT / name).is_file()]
     r.add("PF-REPO-01", "File cần thiết của repo", "Preflight", "PASS" if not missing else "FAIL",
           "DDL, pipeline Mage, project dbt và Zone CSV có trong repo",
           actual="đủ" if not missing else f"thiếu: {', '.join(missing)}")
+
+    run_config_check(r)
 
     compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8").lower()
     has_postgres = "image: postgres" in compose or "\n  postgres:" in compose
@@ -393,14 +567,23 @@ def deep_raw(r: Reporter, conn: Any, large: bool) -> None:
           "Mỗi file: count(*) trong raw = rows_loaded của lượt nạp cuối", file_counts)
 
     def row_numbers() -> tuple[str, Any]:
-        bad = q(conn, """
-            select source_file_name from raw.yellow_tripdata group by 1
-            having min(source_row_number) <> 1 or max(source_row_number) <> count(*)
-                or sum(source_row_number) <> count(*)::hugeint * (count(*) + 1) / 2
-        """)
+        bad = q(conn, row_number_moments_sql("raw.yellow_tripdata", "source_file_name", "source_row_number"))
         return ("PASS" if not bad else "FAIL"), f"file_lỗi={[x[0] for x in bad]}"
     timed(r, "RAW-DUP-01", "source_row_number liên tục 1..N trong mỗi file", layer,
-          "Không nạp trùng, không mất dòng (min = 1, max = N, sum = N(N+1)/2)", row_numbers)
+          "Không nạp trùng, không mất dòng (min = 1, max = N, tổng = N(N+1)/2, tổng bình phương = N(N+1)(2N+1)/6)",
+          row_numbers)
+
+    if not large:
+        r.add("RAW-DUP-02", "source_row_number không trùng trong mỗi file (đếm distinct)", layer, "NOT RUN",
+              "Quét toàn bộ raw (~25 s); chạy với --include-large-scans")
+        return
+
+    def distinct_rows() -> tuple[str, Any]:
+        bad = q(conn, row_number_distinct_sql("raw.yellow_tripdata", "source_file_name", "source_row_number"))
+        return ("PASS" if not bad else "FAIL"), f"file_lỗi={[x[0] for x in bad]}"
+    timed(r, "RAW-DUP-02", "source_row_number không trùng trong mỗi file (đếm distinct)", layer,
+          "Mỗi file: count(distinct source_row_number) = count(*) (chặn chắc chắn dòng trùng bù dòng mất)",
+          distinct_rows)
 
 
 # --------------------------------------------------------------------------- deep: stage
@@ -495,21 +678,38 @@ def deep_dimension(r: Reporter, conn: Any, smoke: dict[str, bool], large: bool) 
         def snapshot_match() -> tuple[str, Any]:
             snap, dim = q(conn, """
                 select (select count(*) from snapshots.snap_taxi_zone_lookup),
-                       (select count(*) from dds.dimlocation where locationsk <> -1)
+                       (select count(*) from dds.dimlocation where locationsk > 0)
             """)[0]
-            return ("PASS" if snap == dim else "FAIL"), f"snapshot={snap}; dimlocation(trừ Unknown)={dim}"
+            return ("PASS" if snap == dim else "FAIL"), f"snapshot={snap}; dimlocation(trừ dòng đặc biệt -1, -2, -3)={dim}"
         timed(r, "DIM-SCD-02", "DimLocation có đủ mọi phiên bản của snapshot", layer,
-              "Số dòng snapshot = số dòng DimLocation (trừ Unknown)", snapshot_match)
+              "Số dòng snapshot = số dòng DimLocation (trừ dòng đặc biệt -1, -2, -3)", snapshot_match)
 
+    # #30: tách Unknown thành -1 Unknown (khóa mồ côi), -2 Missing code (mã NULL), Unmapped code (mã lạ),
+    # đặt tên vendor theo từ điển TLC 2025, payment 0 = Flex Fare, khu vực 264/265 ngoài bản đồ.
     def labels() -> tuple[str, Any]:
-        v, p, rc = q(conn, """
-            select (select count(*) from dds.dimvendor where vendorid not in (1, 2, -1) and vendorname <> 'Unknown'),
-                   (select count(*) from dds.dimpaymenttype where paymenttypeid = 0 and paymenttypename <> 'Unknown'),
-                   (select count(*) from dds.dimratecode where ratecodeid = 99 and ratecodename <> 'Unknown')
+        v, p, rc, special, onmap = q(conn, """
+            select (select count(*) from dds.dimvendor where vendorname <> case vendorid
+                        when -1 then 'Unknown' when -2 then 'Missing code'
+                        when 1 then 'Creative Mobile Technologies' when 2 then 'Curb Mobility'
+                        when 6 then 'Myle Technologies' when 7 then 'Helix' else 'Unmapped code' end),
+                   (select count(*) from dds.dimpaymenttype where (paymenttypeid = 0 and paymenttypename <> 'Flex Fare')
+                        or (paymenttypeid not between -2 and 6 and paymenttypename <> 'Unmapped code')),
+                   (select count(*) from dds.dimratecode where (ratecodeid = 99 and ratecodename <> 'Unknown')
+                        or (ratecodeid not between -2 and 6 and ratecodeid <> 99 and ratecodename <> 'Unmapped code')),
+                   (select count(*) from (
+                        select vendorsk as sk, vendorname as n from dds.dimvendor
+                        union all select paymenttypesk, paymenttypename from dds.dimpaymenttype
+                        union all select ratecodesk, ratecodename from dds.dimratecode
+                        union all select locationsk, borough from dds.dimlocation)
+                    where sk = -2 and n <> 'Missing code'),
+                   (select count(*) from dds.dimlocation where isonmap <> (locationid between 1 and 263))
         """)[0]
-        return ("PASS" if v == p == rc == 0 else "FAIL"), f"vendor_sai={v}; payment_sai={p}; ratecode_sai={rc}"
-    timed(r, "DIM-MAP-02", "Chuẩn hóa nhãn Unknown", layer,
-          "Vendor ngoài 1/2, payment 0, ratecode 99 mang nhãn Unknown", labels)
+        good = v == p == rc == special == onmap == 0
+        return ("PASS" if good else "FAIL"), (f"vendor_sai={v}; payment_sai={p}; ratecode_sai={rc}; "
+                                              f"missing_code_sai={special}; isonmap_sai={onmap}")
+    timed(r, "DIM-MAP-02", "Nhãn tách Unknown (#30)", layer,
+          "Vendor theo từ điển TLC 2025, payment 0 = Flex Fare, ratecode 99 = Unknown, -2 = Missing code, "
+          "mã lạ = Unmapped code, isonmap chỉ đúng với 1-263", labels)
 
     if not large:
         r.add("DIM-MAP-01", "Mọi mã trong staging có trong Dimension", layer, "NOT RUN",
@@ -521,12 +721,13 @@ def deep_dimension(r: Reporter, conn: Any, smoke: dict[str, bool], large: bool) 
             select
               (select count(distinct s.location_id) from stage.stg_taxi_zone_lookup s
                  where not exists (select 1 from dds.dimlocation d where d.locationid = s.location_id and d.iscurrent)),
-              (select count(distinct vendor_id) from stage.stg_yellow_taxi_trips s where vendor_id is not null
+              -- #30: mã nguồn âm được gán -3 Unmapped code ở Fact, không có dòng riêng trong Dimension.
+              (select count(distinct vendor_id) from stage.stg_yellow_taxi_trips s where vendor_id >= 0
                  and not exists (select 1 from dds.dimvendor d where d.vendorid = s.vendor_id)),
-              (select count(distinct payment_type) from stage.stg_yellow_taxi_trips s where payment_type is not null
+              (select count(distinct payment_type) from stage.stg_yellow_taxi_trips s where payment_type >= 0
                  and not exists (select 1 from dds.dimpaymenttype d where d.paymenttypeid = s.payment_type)),
-              (select count(distinct coalesce(ratecode_id, 99)) from stage.stg_yellow_taxi_trips s
-                 where not exists (select 1 from dds.dimratecode d where d.ratecodeid = coalesce(s.ratecode_id, 99)))
+              (select count(distinct ratecode_id) from stage.stg_yellow_taxi_trips s where ratecode_id >= 0
+                 and not exists (select 1 from dds.dimratecode d where d.ratecodeid = s.ratecode_id))
         """)[0]
         names = ["location", "vendor", "payment", "ratecode"]
         detail = "; ".join(f"{n}_thiếu={m}" for n, m in zip(names, misses))
@@ -548,41 +749,57 @@ def deep_fact(r: Reporter, conn: Any, large: bool) -> None:
           "0 dòng -1 ở cả 11 khóa (sau khi thêm nhóm NONE và mở rộng DimDate)", unknown_keys)
 
     def measures() -> tuple[str, Any]:
+        period_start, period_end = analysis_period()
         row = q(conn, """
             select count(*) filter (where totaltrips <> 1),
                    count(*) filter (where dropoffdatetime <= pickupdatetime),
-                   count(*) filter (where pickupdatetime < timestamp '2024-01-01' or pickupdatetime >= timestamp '2026-01-01'),
+                   count(*) filter (where pickupdatetime < ?::timestamp or pickupdatetime >= ?::timestamp),
                    count(*) filter (where fareamount < 0 or totalamount < 0 or tripdistance < 0),
                    count(*) filter (where totalamount is null or fareamount is null)
             from dds.facttaxitrip
-        """)[0]
-        names = ["totaltrips_khác_1", "trả_không_sau_đón", "đón_ngoài_2024_2025", "giá_trị_âm", "tiền_null"]
+        """, [period_start, period_end])[0]
+        names = ["totaltrips_khác_1", "trả_không_sau_đón", "đón_ngoài_kỳ", "giá_trị_âm", "tiền_null"]
         detail = dict(zip(names, row))
         return ("PASS" if not any(row) else "FAIL"), detail
     timed(r, "FACT-VAL-01", "Measure của Fact tuân thủ quy tắc is_valid_for_fact", layer,
-          "TotalTrips = 1; trả sau đón; đón trong 2024–2025; tiền, quãng đường không âm", measures)
+          "TotalTrips = 1; trả sau đón; đón trong kỳ phân tích (analysis_period.csv); tiền, quãng đường không âm",
+          measures)
 
     if not large:
         for test_id, name in [("FACT-REC-01", "Fact theo file khớp staging is_valid_for_fact"),
+                              ("FACT-DUP-01", "Fact không trùng (file, sourcerownumber)"),
                               ("FACT-REF-01", "Mọi khóa của Fact có trong Dimension")]:
             r.add(test_id, name, layer, "NOT RUN", "Quét toàn bộ staging/Fact; chạy với --include-large-scans")
         return
 
     def per_file() -> tuple[str, Any]:
         rows = q(conn, """
-            with s as (select source_file_name f, count(*) n, sum(source_row_number) rn
+            with s as (select source_file_name f, count(*) n, sum(source_row_number) rn,
+                              sum(source_row_number::hugeint * source_row_number) rq
                        from stage.stg_yellow_taxi_trips where is_valid_for_fact group by 1),
-                 t as (select sourcefilename f, count(*) n, sum(sourcerownumber) rn
+                 t as (select sourcefilename f, count(*) n, sum(sourcerownumber) rn,
+                              sum(sourcerownumber::hugeint * sourcerownumber) rq
                        from dds.facttaxitrip group by 1)
             select coalesce(s.f, t.f), s.n, t.n from s full join t on s.f = t.f
-            where s.n is distinct from t.n or s.rn is distinct from t.rn
+            where s.n is distinct from t.n or s.rn is distinct from t.rn or s.rq is distinct from t.rq
         """)
         total = q1(conn, "select count(*) from dds.facttaxitrip")
         return ("PASS" if not rows else "FAIL"), f"fact_rows={total:,}; file_lệch={rows}"
-    # So cả số dòng và tổng source_row_number theo file: bắt nạp trùng, mất dòng do join, dòng bị
-    # thay bằng dòng khác, file thiếu/thừa. Rẻ hơn nhiều so với đếm distinct (file, row) trên ~85 triệu dòng.
+    # So số dòng, tổng và tổng bình phương source_row_number theo file: bắt nạp trùng, mất dòng do
+    # join, dòng bị thay bằng dòng khác, file thiếu/thừa, kể cả một dòng trùng bù đúng một dòng mất
+    # (tổng không đổi nhưng tổng bình phương đổi). Rẻ hơn nhiều so với so khớp (file, row) trên ~85 triệu dòng.
     timed(r, "FACT-REC-01", "Fact theo file khớp staging is_valid_for_fact", layer,
-          "Mỗi file: số dòng và tổng sourcerownumber bằng staging", per_file)
+          "Mỗi file: số dòng, tổng và tổng bình phương sourcerownumber bằng staging", per_file)
+
+    def fact_distinct() -> tuple[str, Any]:
+        # Đếm cặp distinct trên cả bảng (~20-80 s tùy máy), nhanh hơn count(distinct) theo từng file trên Fact.
+        total, pairs = q(conn, """
+            select (select count(*) from dds.facttaxitrip),
+                   (select count(*) from (select distinct sourcefilename, sourcerownumber from dds.facttaxitrip))
+        """)[0]
+        return ("PASS" if total == pairs else "FAIL"), f"rows={total:,}; cặp_distinct={pairs:,}; dòng_trùng={total - pairs:,}"
+    timed(r, "FACT-DUP-01", "Fact không trùng (file, sourcerownumber)", layer,
+          "count(distinct (sourcefilename, sourcerownumber)) = count(*)", fact_distinct)
 
     def references() -> tuple[str, Any]:
         orphans = {}
@@ -598,6 +815,24 @@ def deep_fact(r: Reporter, conn: Any, large: bool) -> None:
 # --------------------------------------------------------------------------- deep: olap
 def deep_olap(r: Reporter, conn: Any) -> None:
     layer = "Deep olap"
+
+    def contract() -> tuple[str, Any]:
+        missing, hugeint = {}, {}
+        for mart, required in MART_CONTRACT.items():
+            cols = columns(conn, mart)
+            lack = [c for c in required if c not in cols]
+            # HUGEINT (int128, kết quả sum(int) của DuckDB) Power BI không đọc được.
+            big = [c for c, (t, _n) in cols.items() if t == "HUGEINT"]
+            if lack:
+                missing[mart] = lack
+            if big:
+                hugeint[mart] = big
+        good = not missing and not hugeint
+        return ("PASS" if good else "FAIL"), (f"thiếu_cột={missing}; cột_HUGEINT={hugeint}" if not good
+                                              else f"đủ cột ở {len(MART_CONTRACT)} mart; không có HUGEINT")
+    timed(r, "OLAP-SCH-01", "Mart đủ cột Power BI cần, không có kiểu HUGEINT", layer,
+          "Mỗi mart có mọi cột trong MART_CONTRACT (gồm cột mới #6, #7, #12); không cột nào kiểu HUGEINT",
+          contract)
 
     def reconcile() -> tuple[str, Any]:
         f_trips, f_pax, f_rev = q(conn, """
@@ -678,11 +913,11 @@ def main() -> int:
     print("Số lượng: " + ", ".join(f"{k}={v}" for k, v in r.counts().items()))
     for t in r.tests:
         if t["status"] in ("FAIL", "BLOCKED"):
-            print(f"  {t['status']}: {t['test_id']} {t['name']} -> {t['actual']} {t['note']}")
+            kind = "" if t["status"] == "FAIL" else (" (bắt buộc)" if t["mandatory"] else " (không bắt buộc)")
+            print(f"  {t['status']}{kind}: {t['test_id']} {t['name']} -> {t['actual']} {t['note']}")
     print(f"JSON: {json_path.relative_to(ROOT)}")
     print(f"Markdown: {md_path.relative_to(ROOT)}")
-    c = r.counts()
-    return 1 if c["FAIL"] else (2 if c["BLOCKED"] else 0)
+    return r.exit_code()
 
 
 if __name__ == "__main__":

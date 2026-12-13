@@ -22,7 +22,7 @@ models:
         data_tests: [not_null]
 
   - name: mart_hourly_activity
-    description: "Lượt đón/trả theo ngày × giờ × quận, cột activity_role = pickup | dropoff (A4, A2 mức giờ, 5b)."
+    description: "Lượt đón/trả theo ngày × giờ × khu vực (zone) × hãng xe, cột activity_role = pickup | dropoff (A4, A2 mức giờ, 5b)."
     columns:
       - name: activity_role
         data_tests:
@@ -34,6 +34,17 @@ models:
         data_tests: [not_null]
       - name: borough
         data_tests: [not_null]
+      - name: locationsk
+        description: "Khu vực đón (pickup) hoặc khu vực trả (dropoff), phiên bản SCD2 tại thời điểm chuyến đi."
+        data_tests: [not_null]
+      - name: locationid
+        data_tests: [not_null]
+      - name: zone
+        data_tests: [not_null]
+      - name: vendorsk
+        data_tests: [not_null]
+      - name: vendorname
+        data_tests: [not_null]
 
   - name: mart_routes_monthly
     description: "Tuyến khu vực đón → khu vực trả theo tháng (A7, B5)."
@@ -44,8 +55,17 @@ models:
         data_tests: [not_null]
 
   - name: mart_trip_profile
-    description: "Tháng × nhóm hành khách × mã giá × nhóm cự ly × thanh toán (A5, B1, B3)."
+    description: "Tháng × quận đón × nhóm hành khách × mã giá × nhóm cự ly × thanh toán (A5, B1, B3)."
     columns:
+      - name: pickup_borough
+        description: "Quận của khu vực đón (SCD2 tại thời điểm đón)."
+        data_tests: [not_null]
+      - name: valid_speed_distance
+        description: "Tổng quãng đường (dặm) của các chuyến có vận tốc hợp lệ (cùng tập với valid_speed_trips)."
+        data_tests: [not_null]
+      - name: valid_speed_hours
+        description: "Tổng thời lượng (giờ) của các chuyến có vận tốc hợp lệ (cùng tập với valid_speed_trips)."
+        data_tests: [not_null]
       - name: passengergroupname
         data_tests: [not_null]
       - name: ratecodename

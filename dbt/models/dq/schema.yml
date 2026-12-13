@@ -1,0 +1,17 @@
+version: 2
+
+models:
+  - name: dq_rule_violations
+    description: >
+      Thống kê vi phạm theo Rule (#3): Rule (seed dq_rules) × tháng của file nguồn, số dòng vi
+      phạm, tỷ lệ, số dòng vi phạm còn trong Fact và không vào Fact. Ngưỡng đang dùng
+      (threshold_value) đi kèm từng dòng để đối chiếu khi đổi ngưỡng.
+    columns:
+      - name: rule_id
+        data_tests: [not_null]
+      - name: flag_column
+        data_tests: [not_null]
+      - name: source_month
+        data_tests: [not_null]
+      - name: violated_rows
+        data_tests: [not_null]

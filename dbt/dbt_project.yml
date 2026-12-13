@@ -27,6 +27,9 @@ models:
       facts:
         +materialized: table
         +schema: dds
+    dq:
+      +materialized: table
+      +schema: dq
     olap_marts:
       basic:
         +materialized: table
@@ -34,3 +37,7 @@ models:
       advanced:
         +materialized: table
         +schema: olap
+
+seeds:
+  nyc_taxi_dw:
+    +schema: dq

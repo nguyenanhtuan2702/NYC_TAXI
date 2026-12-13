@@ -16,7 +16,11 @@ param(
     [string]$Task = 'help',
 
     [Parameter(Position = 1)]
-    [string]$Arg
+    [string]$Arg,
+
+    # Tham số thứ hai, hiện chỉ dùng cho `profile <file.sql> <YYYY-MM>` (#38).
+    [Parameter(Position = 2)]
+    [string]$Arg2
 )
 
 $ErrorActionPreference = 'Stop'
@@ -67,7 +71,8 @@ Tasks:
   e2e-direct [JSON]                 Chạy thẳng bằng `mage run` (không retry, không callback cảnh báo)
   status                            Lần chạy e2e thành công gần nhất (cảnh báo nếu quá 35 ngày),
                                     cảnh báo lỗi gần đây, trạng thái container
-  profile <file.sql>                Chạy một truy vấn trong sql/profiling
+  profile <file.sql> [YYYY-MM]      Chạy một truy vấn trong sql/profiling; tháng (tùy chọn) cho
+                                    truy vấn theo tháng, vd: profile 10_profile_duplicates.sql 2024-03
   dbt-deps | dbt-run | dbt-test | dbt-build [selector]
                                     Chạy dbt trong container Mage (vd: dbt-build dim_vendor)
   qa [preflight|smoke|deep|all|full]
@@ -140,7 +145,13 @@ Tasks:
         if (-not $Arg) { throw 'Cần tên file, vd: .\tasks.ps1 profile 03_profile_by_vendor.sql' }
         $file = Join-Path 'sql\profiling' $Arg
         if (-not (Test-Path $file)) { throw "Không tìm thấy $file" }
-        Invoke-DuckDb ((Get-Content $file -Raw -Encoding UTF8))
+        $sql = Get-Content $file -Raw -Encoding UTF8
+        if ($Arg2) {
+            # #38: tháng truyền vào thành biến DuckDB `month`, truy vấn đọc bằng getvariable('month').
+            if ($Arg2 -notmatch '^\d{4}-(0[1-9]|1[0-2])$') { throw "Tháng '$Arg2' không hợp lệ, cần dạng YYYY-MM (vd 2024-03)" }
+            $sql = "SET VARIABLE month = '$Arg2';`n" + $sql
+        }
+        Invoke-DuckDb $sql
     }
     'dbt-deps'  { Invoke-Dbt @('deps') }
     'dbt-run'   { if ($Arg) { Invoke-Dbt @('run', '--select', $Arg) } else { Invoke-Dbt @('run') } }

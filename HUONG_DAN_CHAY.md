@@ -75,7 +75,45 @@ Lần đầu sẽ tải 24 file dữ liệu và build kho, mất khá lâu. Đ�
 .\tasks.ps1 qa smoke
 ```
 
-## 7. Mở dashboard Power BI
+## 7. Kiểm thử chất lượng dữ liệu (QA)
+
+Bước này chỉ **đọc** dữ liệu, không sửa gì trong kho. Container phải đang chạy (bước 4) và pipeline phải chạy xong (bước 5).
+
+Kiểm thử nhanh, khoảng vài giây:
+
+```powershell
+.\tasks.ps1 qa smoke
+```
+
+Kiểm thử đầy đủ, khoảng 2–3 phút. Nên chạy trước khi nộp bài hoặc chụp số liệu:
+
+```powershell
+.\tasks.ps1 qa full
+```
+
+Chạy dbt test (kiểm thử của từng model):
+
+```powershell
+.\tasks.ps1 dbt-test
+```
+
+Kết quả QA in ra màn hình và được lưu ở `docs\test_plans_and_logs\runs\run_<thời điểm>.md`. Mở file `.md` mới nhất để xem chi tiết từng kiểm tra (cột **Bắt buộc**, **Trạng thái**, **Thực tế**):
+
+```powershell
+Get-ChildItem docs\test_plans_and_logs\runs\*.md | Sort-Object LastWriteTime | Select-Object -Last 1 | Invoke-Item
+```
+
+| Dòng "kết quả" | Mã thoát | Ý nghĩa | Cần làm |
+|---|---:|---|---|
+| `PASS` | 0 | Mọi kiểm tra đạt | Không |
+| `PARTIAL` | 0 | Đạt, nhưng một số kiểm tra quét lớn chưa chạy (`NOT RUN`) | Chạy `.\tasks.ps1 qa full` nếu cần đủ |
+| `WARN` | 2 | Chỉ có kiểm tra **không bắt buộc** bị BLOCKED (vd không có Docker CLI) | Không ảnh hưởng dữ liệu |
+| `BLOCKED` | 3 | Có kiểm tra **bắt buộc** không chạy được, thường do file DuckDB đang bị khóa | Đợi pipeline xong / đóng DBeaver, rồi chạy lại |
+| `FAIL` | 1 | Có kiểm tra sai | Xem dòng `FAIL:` in ra màn hình và file log, sửa rồi chạy lại `.\tasks.ps1 e2e` |
+
+Trong pipeline `e2e`, bước QA chạy tự động trước khi xuất dữ liệu cho Power BI: gặp `FAIL` hoặc `BLOCKED` thì pipeline **dừng**, Power BI vẫn giữ dữ liệu cũ.
+
+## 8. Mở dashboard Power BI
 
 1. Mở file `powerbi\dashboard\NYC_Taxi_Dashboard.pbit`.
 2. Ô `RepoFolder` nhập đường dẫn thư mục dự án, ví dụ `D:\NYC_TAXI` (không có `\` ở cuối).
@@ -83,7 +121,7 @@ Lần đầu sẽ tải 24 file dữ liệu và build kho, mất khá lâu. Đ�
 
 Sau mỗi lần chạy lại pipeline: trong Power BI bấm **Home > Refresh**.
 
-## 8. Tắt container
+## 9. Tắt container
 
 ```powershell
 .\tasks.ps1 down
@@ -105,6 +143,12 @@ Sau mỗi lần chạy lại pipeline: trong Power BI bấm **Home > Refresh**.
 .\tasks.ps1 status
 ```
 
+**Sau khi pull code có sửa Dimension, Fact, bảng Rule (`dbt/seeds/dq_rules.csv`) hoặc kỳ phân tích (`dbt/seeds/analysis_period.csv`):** `e2e` không đủ. Fact là bảng incremental, chỉ nạp lô dữ liệu mới, nên khóa và cờ của các dòng cũ không đổi theo, và không test nào báo lỗi. Dựng lại Fact và các mart (khoảng 40 phút), rồi chạy lại `e2e` để xuất Power BI:
+
+```powershell
+docker compose exec -T -w /home/src/dbt mage /opt/dbt/bin/dbt build --full-refresh --profiles-dir /home/src/dbt
+```
+
 ## Các lệnh hay dùng
 
 | Việc | Lệnh |
@@ -124,8 +168,12 @@ Sau mỗi lần chạy lại pipeline: trong Power BI bấm **Home > Refresh**.
 | Chạy dbt test | `.\tasks.ps1 dbt-test` |
 | Kiểm thử nhanh | `.\tasks.ps1 qa smoke` |
 | Kiểm thử đầy đủ | `.\tasks.ps1 qa full` |
+| Kiểm thử riêng một tầng (`raw`, `stage`, `dimension`, `fact`, `olap`) | `docker compose exec -T mage python /home/src/tests/run_quality_tests.py --suite deep --scope fact` |
 | Xuất dữ liệu cho Power BI | `.\tasks.ps1 export-bi` |
 | Truy vấn DuckDB | `.\tasks.ps1 sql "show all tables"` |
+| Xem dòng trùng của một tháng (#38) | `.\tasks.ps1 profile 10_profile_duplicates.sql 2024-03` |
+| Đổi kỳ phân tích (#32) | Sửa `dbt/seeds/analysis_period.csv`, rồi chạy lệnh full-refresh ở trên và `.\tasks.ps1 e2e` |
+| File nguồn đổi tên cột (#35) | Sửa cột `source_column` trong `dbt/seeds/raw_trip_column_mapping.csv` (không sửa code) |
 | Mở terminal trong container | `.\tasks.ps1 shell` |
 
 ## Khi gặp lỗi
@@ -138,3 +186,5 @@ Sau mỗi lần chạy lại pipeline: trong Power BI bấm **Home > Refresh**.
 | File DuckDB bị khóa (`Could not set lock`) | Pipeline đang chạy (xem bước 5) hoặc DBeaver đang mở file `.duckdb`: đợi pipeline xong / đóng DBeaver rồi chạy lại |
 | Container bị tắt giữa chừng (`Exited (137)`) | Tắt bớt ứng dụng/container khác cho đủ RAM, rồi `.\tasks.ps1 up` và `.\tasks.ps1 e2e` |
 | Pipeline lỗi | `.\tasks.ps1 status` xem lỗi, sửa xong chạy lại `.\tasks.ps1 e2e` |
+| Pipeline dừng ở bước QA: `QA có kiểm tra bắt buộc bị BLOCKED` | Thường do file DuckDB đang bị tiến trình khác mở. Đóng DBeaver / đợi `dbt` chạy xong, rồi chạy lại `.\tasks.ps1 e2e` |
+| Pipeline dừng ở bước QA: `QA có kiểm tra FAIL` | Chạy `.\tasks.ps1 qa full`, mở log mới nhất (bước 7) xem kiểm tra nào FAIL và cột "Thực tế"; báo người phụ trách tầng đó |
