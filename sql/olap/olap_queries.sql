@@ -60,8 +60,7 @@ SELECT borough, SUM(total_trips) AS trips, SUM(total_passengers) AS passengers,
   SUM(total_revenue) AS revenue, SUM(total_revenue)/SUM(total_trips) AS per_trip
 FROM olap.mart_trips_daily     -- thêm WHERE year / vendorname / paymenttypename để lọc
 GROUP BY borough
-ORDER BY trips DESC
-LIMIT 5;
+ORDER BY trips DESC;   -- không LIMIT để hiện đủ mọi quận, kể cả Staten Island
 
 -- ===== A6_PHU
 SELECT zone, SUM(total_revenue) AS revenue,
