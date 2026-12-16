@@ -11,6 +11,11 @@ data/warehouse/*
 data/bi/
 powerbi/**/*.pbix
 
+# PBIP/PBIR is an intermediate local editing format; publish only the PBIT template
+/powerbi/dashboard/Dash moi.pbip
+/powerbi/dashboard/Dash moi.Report/
+/powerbi/dashboard/Dash moi.SemanticModel/
+
 # Log kiểm thử sinh tự động (giữ một lần chạy mẫu đã được commit)
 docs/test_plans_and_logs/runs/*
 !docs/test_plans_and_logs/runs/run_20261118T115030Z.*

@@ -1,4 +1,0 @@
-expression RepoFolder = "C:\PATH\TO\NYC_TAXI" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=false]
-	lineageTag: 4a90b469-8ea4-4310-b1fb-453d2ac394b9
-
-	annotation PBI_ResultType = Text
