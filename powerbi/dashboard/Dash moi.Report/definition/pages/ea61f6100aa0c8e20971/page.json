@@ -1,0 +1,45 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/page/2.1.0/schema.json",
+  "name": "ea61f6100aa0c8e20971",
+  "displayName": "Revenue by Zone & Vendor",
+  "displayOption": "FitToPage",
+  "height": 720,
+  "width": 1280,
+  "objects": {
+    "displayArea": [
+      {
+        "properties": {
+          "verticalAlignment": {
+            "expr": {
+              "Literal": {
+                "Value": "'Middle'"
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "visualInteractions": [
+    {
+      "source": "e3763650738934a05677",
+      "target": "78689d0c0160a4444d93",
+      "type": "NoFilter"
+    },
+    {
+      "source": "e3763650738934a05677",
+      "target": "7c1970cb3d5ced41d99a",
+      "type": "NoFilter"
+    },
+    {
+      "source": "2b40571a2c8097260204",
+      "target": "78689d0c0160a4444d93",
+      "type": "NoFilter"
+    },
+    {
+      "source": "2b40571a2c8097260204",
+      "target": "7c1970cb3d5ced41d99a",
+      "type": "NoFilter"
+    }
+  ]
+}

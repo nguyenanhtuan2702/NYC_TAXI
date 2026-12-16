@@ -1,0 +1,36 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.14.0/schema.json",
+  "name": "d591beda8475805912ab",
+  "position": {
+    "x": 15.988896599583622,
+    "y": 551.616932685635,
+    "z": 8000,
+    "height": 168.77168632893824,
+    "width": 104,
+    "tabOrder": 7000
+  },
+  "visual": {
+    "visualType": "textbox",
+    "objects": {
+      "general": [
+        {
+          "properties": {
+            "paragraphs": [
+              {
+                "textRuns": [
+                  {
+                    "value": "Revenue varies by Borough, Zone, Vendor and time of day. The matrix shows each vendor's share of the Borough–Zone revenue.",
+                    "textStyle": {
+                      "fontStyle": "italic"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

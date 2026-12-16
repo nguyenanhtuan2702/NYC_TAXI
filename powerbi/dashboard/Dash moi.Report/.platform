@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Report",
+    "displayName": "Dash moi"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "4888c654-d878-46c4-b68a-019c65fb9297"
+  }
+}

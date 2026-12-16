@@ -1,0 +1,81 @@
+table DimPassengerGroup
+	lineageTag: 97b09750-294b-4281-bcc3-08fc8945c9e1
+
+	column passengergroupsk
+		dataType: int64
+		formatString: 0
+		lineageTag: d2ae49f9-8392-4a83-9aa8-047d54ecb7fb
+		summarizeBy: none
+		sourceColumn: passengergroupsk
+
+		annotation SummarizationSetBy = Automatic
+
+	column passengergroupcode
+		dataType: string
+		lineageTag: a4817694-e7a6-4281-89e8-008b182eca68
+		summarizeBy: none
+		sourceColumn: passengergroupcode
+
+		annotation SummarizationSetBy = Automatic
+
+	column passengergroupname
+		dataType: string
+		lineageTag: ae9c4528-4d92-4599-b94b-2d134a03f92d
+		summarizeBy: none
+		sourceColumn: passengergroupname
+		sortByColumn: passengerorder
+
+		changedProperty = SortByColumn
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column minpassengers
+		dataType: int64
+		formatString: 0
+		lineageTag: 8c2834ad-0ac7-4a54-9757-e458223d4d13
+		summarizeBy: none
+		sourceColumn: minpassengers
+
+		annotation SummarizationSetBy = Automatic
+
+	column maxpassengers
+		dataType: int64
+		formatString: 0
+		lineageTag: 7e45c594-1807-4d3e-a840-e006f7841774
+		summarizeBy: none
+		sourceColumn: maxpassengers
+
+		annotation SummarizationSetBy = Automatic
+
+	column passengerorder
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: feba1f35-951d-48cf-87d9-ba355fbf2a94
+		summarizeBy: none
+		sourceColumn: passengerorder
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	partition DimPassengerGroup = m
+		mode: import
+		source =
+				// Nhóm hành khách
+				// passengerorder: thứ tự hiển thị (1 passenger, 2-4, 5+, rồi No passenger count và Unknown cuối cùng);
+				// dùng làm "Sort by column" của passengergroupname để nhóm thiếu dữ liệu không đứng đầu bảng.
+				let
+				    Source = Parquet.Document(File.Contents(RepoFolder & "\data\bi\dimpassengergroup.parquet")),
+				    WithOrder = Table.AddColumn(
+				        Source,
+				        "passengerorder",
+				        each if [passengergroupsk] > 0 then [passengergroupsk] else 9 - [passengergroupsk],
+				        Int64.Type
+				    )
+				in
+				    WithOrder
+
+	annotation PBI_ResultType = Table

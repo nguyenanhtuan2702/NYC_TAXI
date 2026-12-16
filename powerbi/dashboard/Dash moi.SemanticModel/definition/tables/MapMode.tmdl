@@ -1,0 +1,26 @@
+table MapMode
+	lineageTag: 9927945d-6233-48fe-8ff7-a91dfb2aa2e6
+
+	column mode
+		dataType: string
+		lineageTag: 49e33d2d-2649-4cd8-8dd7-7c2c8f2d0f0d
+		summarizeBy: none
+		sourceColumn: mode
+
+		annotation SummarizationSetBy = Automatic
+
+	partition MapMode = m
+		mode: import
+		source =
+				let
+				    Source = #table(
+				        type table [mode = text],
+				        {
+				            {"Pickup"},
+				            {"Dropoff"}
+				        }
+				    )
+				in
+				    Source
+
+	annotation PBI_ResultType = Table

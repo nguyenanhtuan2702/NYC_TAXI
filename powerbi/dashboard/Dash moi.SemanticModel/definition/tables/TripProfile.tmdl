@@ -1,0 +1,512 @@
+table TripProfile
+	lineageTag: c2386756-0ac8-4b81-b54f-a4a90001ffbf
+
+	measure 'Profile Trips' = SUM ( TripProfile[total_trips] )
+		formatString: #,0
+		lineageTag: 68aa5947-1135-4f87-8e40-4a5fee3c4691
+
+	measure 'Profile Revenue' = SUM ( TripProfile[total_revenue] )
+		formatString: \$#,0.00;(\$#,0.00);\$#,0.00
+		lineageTag: 11a61329-552a-42dc-8a59-2ff95e41b6bf
+
+		annotation PBI_FormatHint = {"currencyCulture":"en-US"}
+
+	measure 'Profile Trip Share' = ```
+
+			        DIVIDE ( [Profile Trips], CALCULATE ( [Profile Trips], ALLSELECTED () ) )
+			```
+		formatString: 0.0%;-0.0%;0.0%
+		lineageTag: 5eb2977e-73e5-47ce-9014-01c3fc9ccd32
+
+	measure 'Profile Avg Tip Rate' = ```
+
+			        DIVIDE ( SUM ( TripProfile[credit_tip_amount] ), SUM ( TripProfile[credit_fare_amount] ) )
+			```
+		formatString: 0.0%;-0.0%;0.0%
+		lineageTag: 48aca7ce-64e8-4306-bda1-e6749cb80169
+
+	measure 'Profile Avg Speed (mph)' = ```
+
+			        DIVIDE (
+			            SUM ( TripProfile[valid_speed_distance] ),
+			            SUM ( TripProfile[valid_speed_hours] )
+			        )
+			```
+		formatString: 0.00 "mph"
+		lineageTag: 6ac17c90-5c09-4238-a8a2-3cb4053f565a
+
+	measure 'Profile Overall Speed (mph)' = ```
+
+			        DIVIDE (
+			            SUM ( TripProfile[valid_speed_distance] ),
+			            SUM ( TripProfile[valid_speed_hours] )
+			        )
+			```
+		formatString: 0.00 "mph"
+		lineageTag: 77d84893-48d1-42de-b33a-49a6e038b3bd
+
+	measure 'Profile Avg Distance (mi)' = ```
+
+			        DIVIDE ( SUM ( TripProfile[total_distance] ), SUM ( TripProfile[valid_distance_trips] ) )
+			```
+		formatString: 0.00
+		lineageTag: 8f2aef6c-7185-44ed-aa3c-0643ccbb49b8
+
+	measure 'Profile Avg Revenue per Trip' = DIVIDE ( [Profile Revenue], [Profile Trips] )
+		formatString: \$#,0.00;(\$#,0.00);\$#,0.00
+		lineageTag: 159f7fb3-b333-453e-acbc-0bd301091889
+
+		annotation PBI_FormatHint = {"currencyCulture":"en-US"}
+
+	measure 'Profile Avg Duration (min)' = ```
+
+			        DIVIDE ( SUM ( TripProfile[total_duration_minutes] ), SUM ( TripProfile[valid_duration_trips] ) )
+			```
+		formatString: 0.0
+		lineageTag: c981bda8-5006-49fa-ab9a-80e9daec14c4
+
+	measure 'Short Trip Share' = ```
+
+			        DIVIDE (
+			            CALCULATE ( [Profile Trips], DimDistanceGroup[distancegroupcode] = "SHORT" ),
+			            CALCULATE ( [Profile Trips], REMOVEFILTERS ( DimDistanceGroup ) )
+			        )
+			```
+		formatString: 0.0%;-0.0%;0.0%
+		lineageTag: 35bcb06e-fa61-4086-b525-0ce23fa0e07b
+
+	measure 'Solo Ride Share' = ```
+
+			        DIVIDE (
+			            CALCULATE ( [Profile Trips], DimPassengerGroup[passengergroupcode] = "SINGLE" ),
+			            CALCULATE ( [Profile Trips], DimPassengerGroup[passengergroupcode] IN { "SINGLE", "SMALL", "LARGE" } )
+			        )
+			```
+		formatString: 0.0%;-0.0%;0.0%
+		lineageTag: 08fc8133-2188-4410-a548-1135cc9c64ac
+
+	measure 'Short Trip Share Change (pp)' = ```
+
+			        VAR keys = SELECTCOLUMNS ( VALUES ( DimMonth[monthkey] ), "k", DimMonth[monthkey] - 100 )
+			        VAR cur = [Short Trip Share]
+			        VAR py = CALCULATE ( [Short Trip Share], REMOVEFILTERS ( DimMonth ), TREATAS ( keys, DimMonth[monthkey] ) )
+			        RETURN IF ( HASONEVALUE ( DimMonth[year] ) && NOT ISBLANK ( cur ) && NOT ISBLANK ( py ), ( cur - py ) * 100 )
+			```
+		formatString: ▲ 0.0 "pp";▼ 0.0 "pp";0.0 "pp"
+		lineageTag: 0e5d3309-7449-4786-8083-772653610469
+
+		annotation PBI_FormatHint = {"isCustom":true}
+
+	measure 'Solo Ride Share Change (pp)' = ```
+
+			        VAR keys = SELECTCOLUMNS ( VALUES ( DimMonth[monthkey] ), "k", DimMonth[monthkey] - 100 )
+			        VAR cur = [Solo Ride Share]
+			        VAR py = CALCULATE ( [Solo Ride Share], REMOVEFILTERS ( DimMonth ), TREATAS ( keys, DimMonth[monthkey] ) )
+			        RETURN IF ( HASONEVALUE ( DimMonth[year] ) && NOT ISBLANK ( cur ) && NOT ISBLANK ( py ), ( cur - py ) * 100 )
+			```
+		formatString: ▲ 0.0 "pp";▼ 0.0 "pp";0.0 "pp"
+		lineageTag: 2966be5b-555e-45f9-8ec7-7ba389095b46
+
+		annotation PBI_FormatHint = {"isCustom":true}
+
+	measure 'Profile Avg Speed YoY %' = ```
+
+			        VAR keys = SELECTCOLUMNS ( VALUES ( DimMonth[monthkey] ), "k", DimMonth[monthkey] - 100 )
+			        VAR cur = [Profile Avg Speed (mph)]
+			        VAR py = CALCULATE ( [Profile Avg Speed (mph)], REMOVEFILTERS ( DimMonth ), TREATAS ( keys, DimMonth[monthkey] ) )
+			        RETURN IF ( HASONEVALUE ( DimMonth[year] ) && NOT ISBLANK ( cur ) && NOT ISBLANK ( py ), DIVIDE ( cur - py, py ) )
+			```
+		formatString: " ▲ 0.0%;▼ 0.0%;0.0%"
+		lineageTag: d1d72a24-357d-4420-92d0-9a741b784127
+
+		annotation PBI_FormatHint = {"isCustom":true}
+
+	measure 'Profile Avg Duration YoY %' = ```
+
+			        VAR keys = SELECTCOLUMNS ( VALUES ( DimMonth[monthkey] ), "k", DimMonth[monthkey] - 100 )
+			        VAR cur = [Profile Avg Duration (min)]
+			        VAR py = CALCULATE ( [Profile Avg Duration (min)], REMOVEFILTERS ( DimMonth ), TREATAS ( keys, DimMonth[monthkey] ) )
+			        RETURN IF ( HASONEVALUE ( DimMonth[year] ) && NOT ISBLANK ( cur ) && NOT ISBLANK ( py ), DIVIDE ( cur - py, py ) )
+			```
+		formatString: " ▲ 0.0%;▼ 0.0%;0.0%"
+		lineageTag: 9bf654c8-9a0d-49ee-b453-277a63fc3b39
+
+		annotation PBI_FormatHint = {"isCustom":true}
+
+	measure 'Profile Valid Speed Trips' = SUM ( TripProfile[valid_speed_trips] )
+		formatString: #,0
+		lineageTag: d57f45ad-f74d-44ca-b0ba-799ddc6865f1
+
+	column year
+		dataType: int64
+		formatString: 0
+		lineageTag: 6d039c4c-ad2c-4be3-9340-76308866b390
+		summarizeBy: sum
+		sourceColumn: year
+
+		annotation SummarizationSetBy = Automatic
+
+	column month
+		dataType: int64
+		formatString: 0
+		lineageTag: 20a79b29-9240-467e-b0cb-a015882ff21e
+		summarizeBy: sum
+		sourceColumn: month
+
+		annotation SummarizationSetBy = Automatic
+
+	column passengergroupsk
+		dataType: int64
+		formatString: 0
+		lineageTag: 91039df0-0607-4b6d-91af-8a1521d09e91
+		summarizeBy: none
+		sourceColumn: passengergroupsk
+
+		annotation SummarizationSetBy = Automatic
+
+	column passengergroupcode
+		dataType: string
+		lineageTag: ad63608b-8924-4149-8b06-e4c687e1c1b5
+		summarizeBy: none
+		sourceColumn: passengergroupcode
+
+		annotation SummarizationSetBy = Automatic
+
+	column passengergroupname
+		dataType: string
+		lineageTag: acc8ee04-4e71-49db-8640-c11ac518cf0f
+		summarizeBy: none
+		sourceColumn: passengergroupname
+
+		annotation SummarizationSetBy = Automatic
+
+	column ratecodesk
+		dataType: int64
+		formatString: 0
+		lineageTag: a418f005-515d-4533-aded-8d6366094ff9
+		summarizeBy: none
+		sourceColumn: ratecodesk
+
+		annotation SummarizationSetBy = Automatic
+
+	column ratecodename
+		dataType: string
+		lineageTag: e057c06a-8539-4684-9515-25e9994301ee
+		summarizeBy: none
+		sourceColumn: ratecodename
+
+		annotation SummarizationSetBy = Automatic
+
+	column distancegroupsk
+		dataType: int64
+		formatString: 0
+		lineageTag: 26f03f97-5251-4d10-ba43-0bd7f4e0c28b
+		summarizeBy: none
+		sourceColumn: distancegroupsk
+
+		annotation SummarizationSetBy = Automatic
+
+	column distancegroupcode
+		dataType: string
+		lineageTag: eb1e2b1e-0d1e-4d14-8068-9efa86b58763
+		summarizeBy: none
+		sourceColumn: distancegroupcode
+
+		annotation SummarizationSetBy = Automatic
+
+	column distancegroupname
+		dataType: string
+		lineageTag: f1aa4147-d4b4-4d34-8abf-04d26a3c57bd
+		summarizeBy: none
+		sourceColumn: distancegroupname
+
+		annotation SummarizationSetBy = Automatic
+
+	column paymenttypesk
+		dataType: int64
+		formatString: 0
+		lineageTag: ab0e9a04-f617-4c8c-9d40-0dd085bbb349
+		summarizeBy: none
+		sourceColumn: paymenttypesk
+
+		annotation SummarizationSetBy = Automatic
+
+	column paymenttypename
+		dataType: string
+		lineageTag: a1f08124-410e-416b-8955-d23582d8c90f
+		summarizeBy: none
+		sourceColumn: paymenttypename
+
+		annotation SummarizationSetBy = Automatic
+
+	column total_trips
+		dataType: int64
+		formatString: 0
+		lineageTag: e567981a-db97-45c3-987c-810221c39339
+		summarizeBy: sum
+		sourceColumn: total_trips
+
+		annotation SummarizationSetBy = Automatic
+
+	column total_passengers
+		dataType: int64
+		formatString: 0
+		lineageTag: 3e4f855a-c24c-4528-905a-746a952e5a89
+		summarizeBy: sum
+		sourceColumn: total_passengers
+
+		annotation SummarizationSetBy = Automatic
+
+	column valid_passenger_trips
+		dataType: int64
+		formatString: 0
+		lineageTag: bd68afb7-8ef4-43b7-a577-836cd099224b
+		summarizeBy: sum
+		sourceColumn: valid_passenger_trips
+
+		annotation SummarizationSetBy = Automatic
+
+	column total_distance
+		dataType: double
+		lineageTag: 5f83a38b-8705-4a91-b609-4987a78854ce
+		summarizeBy: sum
+		sourceColumn: total_distance
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column valid_distance_trips
+		dataType: int64
+		formatString: 0
+		lineageTag: c6ae3548-22a8-467f-a4a3-7ba8a3523d37
+		summarizeBy: sum
+		sourceColumn: valid_distance_trips
+
+		annotation SummarizationSetBy = Automatic
+
+	column total_duration_minutes
+		dataType: double
+		lineageTag: 25e78808-4e96-4ebb-aa50-dd0634c1edae
+		summarizeBy: sum
+		sourceColumn: total_duration_minutes
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column valid_duration_trips
+		dataType: int64
+		formatString: 0
+		lineageTag: bfb30e98-08f3-46b4-8926-bd993b41ce44
+		summarizeBy: sum
+		sourceColumn: valid_duration_trips
+
+		annotation SummarizationSetBy = Automatic
+
+	column valid_speed_trips
+		dataType: int64
+		formatString: 0
+		lineageTag: 7f73a98b-6d86-46fc-854c-7e2687ab86e8
+		summarizeBy: sum
+		sourceColumn: valid_speed_trips
+
+		annotation SummarizationSetBy = Automatic
+
+	column sum_trip_speed
+		dataType: double
+		lineageTag: e29d8e9a-f701-4d92-a708-5d9a04ec2172
+		summarizeBy: sum
+		sourceColumn: sum_trip_speed
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column valid_tip_rate_trips
+		dataType: int64
+		formatString: 0
+		lineageTag: 98672ff4-2b53-4d7c-8a30-7cf874955649
+		summarizeBy: sum
+		sourceColumn: valid_tip_rate_trips
+
+		annotation SummarizationSetBy = Automatic
+
+	column sum_trip_tip_rate
+		dataType: double
+		lineageTag: 3a0bcaab-b326-40a2-a986-5db13e5f1d2d
+		summarizeBy: sum
+		sourceColumn: sum_trip_tip_rate
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column credit_tip_amount
+		dataType: double
+		lineageTag: d518fca8-2635-4afa-bee5-b28b7283ce78
+		summarizeBy: sum
+		sourceColumn: credit_tip_amount
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column credit_fare_amount
+		dataType: double
+		lineageTag: b79d4d28-0e6a-4f9a-afb6-0b94d16b5170
+		summarizeBy: sum
+		sourceColumn: credit_fare_amount
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column fare_amount
+		dataType: double
+		lineageTag: 270d7305-2ba4-4cf4-b2f4-dd4b9b058916
+		summarizeBy: sum
+		sourceColumn: fare_amount
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column extra
+		dataType: double
+		lineageTag: f6222230-e27d-43d3-b186-6088e91a3a9f
+		summarizeBy: sum
+		sourceColumn: extra
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column mta_tax
+		dataType: double
+		lineageTag: 3f31d1e6-2e88-44f4-b394-7e29fb90af78
+		summarizeBy: sum
+		sourceColumn: mta_tax
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column tip_amount
+		dataType: double
+		lineageTag: 81e99a59-c4ff-4150-a9fc-e6e7a03a03f8
+		summarizeBy: sum
+		sourceColumn: tip_amount
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column tolls_amount
+		dataType: double
+		lineageTag: e14d6dd3-5e1d-4efa-b236-e5ed54cc29ab
+		summarizeBy: sum
+		sourceColumn: tolls_amount
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column improvement_surcharge
+		dataType: double
+		lineageTag: 49ba58f5-d43a-4a33-b8be-55ab5a557d54
+		summarizeBy: sum
+		sourceColumn: improvement_surcharge
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column congestion_surcharge
+		dataType: double
+		lineageTag: 83552c9e-6a0a-4a81-9232-07ba7dc1ad67
+		summarizeBy: sum
+		sourceColumn: congestion_surcharge
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column airport_fee
+		dataType: double
+		lineageTag: ed2dab30-468a-480a-9f52-155b2b50b160
+		summarizeBy: sum
+		sourceColumn: airport_fee
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column cbd_congestion_fee
+		dataType: double
+		lineageTag: 11684a6a-91a2-4cb4-be1f-de224b45e69c
+		summarizeBy: sum
+		sourceColumn: cbd_congestion_fee
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column total_revenue
+		dataType: double
+		lineageTag: e0d2b11a-97f1-4434-a244-2fb18995cc7e
+		summarizeBy: sum
+		sourceColumn: total_revenue
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column monthkey
+		dataType: int64
+		formatString: 0
+		lineageTag: 2d853baa-d764-44c3-836f-6777a866113d
+		summarizeBy: none
+		sourceColumn: monthkey
+
+		annotation SummarizationSetBy = Automatic
+
+	column pickup_borough
+		dataType: string
+		lineageTag: a3342ef0-abcb-4aa5-b92c-d795a7002082
+		summarizeBy: none
+		sourceColumn: pickup_borough
+
+		annotation SummarizationSetBy = Automatic
+
+	column valid_speed_distance
+		dataType: double
+		lineageTag: 42ee75a8-10ab-4e94-b319-17db94bfe506
+		summarizeBy: sum
+		sourceColumn: valid_speed_distance
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column valid_speed_hours
+		dataType: double
+		lineageTag: 93c84386-88cf-41a6-8bbd-3141a0b516f1
+		summarizeBy: sum
+		sourceColumn: valid_speed_hours
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	partition TripProfile = m
+		mode: import
+		source =
+				// Mart: tháng × nhóm khách × mã giá × nhóm cự ly × thanh toán (A5, B1, B3)
+				let
+				    Source = Parquet.Document(File.Contents(RepoFolder & "\data\bi\mart_trip_profile.parquet")),
+				    WithMonthKey = Table.AddColumn(Source, "monthkey", each [year] * 100 + [month], Int64.Type)
+				in
+				    WithMonthKey
+
+	annotation PBI_ResultType = Table

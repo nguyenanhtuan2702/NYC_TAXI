@@ -1,0 +1,328 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.14.0/schema.json",
+  "name": "c679446a0792a1aa38ae",
+  "position": {
+    "x": 743.94088669950736,
+    "y": 184.43349753694582,
+    "z": 15000,
+    "height": 299.70443349753697,
+    "width": 520.49261083743841,
+    "tabOrder": 15000
+  },
+  "visual": {
+    "visualType": "clusteredColumnChart",
+    "query": {
+      "queryState": {
+        "Category": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "DimMonth"
+                    }
+                  },
+                  "Property": "yearmonth"
+                }
+              },
+              "queryRef": "DimMonth.yearmonth",
+              "nativeQueryRef": "yearmonth",
+              "active": true
+            }
+          ]
+        },
+        "Tooltips": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "TripsDaily"
+                    }
+                  },
+                  "Property": "Revenue"
+                }
+              },
+              "queryRef": "TripsDaily.Revenue",
+              "nativeQueryRef": "Current revenue"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "TripsDaily"
+                    }
+                  },
+                  "Property": "Revenue PY"
+                }
+              },
+              "queryRef": "TripsDaily.Revenue PY",
+              "nativeQueryRef": "Revenue · same month last year"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "TripsDaily"
+                    }
+                  },
+                  "Property": "Revenue PM"
+                }
+              },
+              "queryRef": "TripsDaily.Revenue PM",
+              "nativeQueryRef": "Revenue · previous month"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "TripsDaily"
+                    }
+                  },
+                  "Property": "Revenue MoM"
+                }
+              },
+              "queryRef": "TripsDaily.Revenue MoM",
+              "nativeQueryRef": "Revenue change · MoM"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "TripsDaily"
+                    }
+                  },
+                  "Property": "Revenue YoY"
+                }
+              },
+              "queryRef": "TripsDaily.Revenue YoY",
+              "nativeQueryRef": "Revenue change · YoY"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "TripsDaily"
+                    }
+                  },
+                  "Property": "Trips"
+                }
+              },
+              "queryRef": "TripsDaily.Trips",
+              "nativeQueryRef": "Current trips"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "TripsDaily"
+                    }
+                  },
+                  "Property": "Trips PM"
+                }
+              },
+              "queryRef": "TripsDaily.Trips PM",
+              "nativeQueryRef": "Trips · previous month"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "TripsDaily"
+                    }
+                  },
+                  "Property": "Trips MoM"
+                }
+              },
+              "queryRef": "TripsDaily.Trips MoM",
+              "nativeQueryRef": "Trips change · MoM"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "TripsDaily"
+                    }
+                  },
+                  "Property": "Trips PY"
+                }
+              },
+              "queryRef": "TripsDaily.Trips PY",
+              "nativeQueryRef": "Trips · same month last year"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "TripsDaily"
+                    }
+                  },
+                  "Property": "Trips YoY"
+                }
+              },
+              "queryRef": "TripsDaily.Trips YoY",
+              "nativeQueryRef": "Trips change · YoY"
+            }
+          ]
+        },
+        "Y": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "TripsDaily"
+                    }
+                  },
+                  "Property": "Revenue YoY %"
+                }
+              },
+              "queryRef": "TripsDaily.Revenue YoY %",
+              "nativeQueryRef": "Revenue YoY %",
+              "displayName": "Revenue YoY %"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "TripsDaily"
+                    }
+                  },
+                  "Property": "Trips YoY %"
+                }
+              },
+              "queryRef": "TripsDaily.Trips YoY %",
+              "nativeQueryRef": "Trips YoY %",
+              "displayName": "Trips YoY %"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "TripsDaily"
+                    }
+                  },
+                  "Property": "Revenue MoM %"
+                }
+              },
+              "queryRef": "TripsDaily.Revenue MoM %",
+              "nativeQueryRef": "Revenue MoM %",
+              "displayName": "Revenue MoM %"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "TripsDaily"
+                    }
+                  },
+                  "Property": "Trips MoM %"
+                }
+              },
+              "queryRef": "TripsDaily.Trips MoM %",
+              "nativeQueryRef": "Trips MoM %",
+              "displayName": "Trips MoM %"
+            }
+          ]
+        }
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Column": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "DimMonth"
+                  }
+                },
+                "Property": "yearmonth"
+              }
+            },
+            "direction": "Ascending"
+          }
+        ]
+      }
+    },
+    "objects": {
+      "valueAxis": [
+        {
+          "properties": {
+            "start": {
+              "expr": {
+                "Literal": {
+                  "Value": "0D"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Revenue & Trips: MoM and YoY growth by month and year'"
+                }
+              }
+            },
+            "fontSize": {
+              "expr": {
+                "Literal": {
+                  "Value": "14D"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "subTitle": [
+        {
+          "properties": {
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Compare each month with the previous month and same month last year; hover for current, base, change and rate'"
+                }
+              }
+            },
+            "fontSize": {
+              "expr": {
+                "Literal": {
+                  "Value": "10D"
+                }
+              }
+            },
+            "titleWrap": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

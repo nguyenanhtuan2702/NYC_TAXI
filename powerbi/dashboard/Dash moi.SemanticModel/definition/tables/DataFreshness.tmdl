@@ -1,0 +1,40 @@
+table DataFreshness
+	lineageTag: e3c1064e-0e20-40d4-873c-4ed1d2b5823e
+
+	measure 'Data As Of' = "Data as of " & FORMAT ( MAX ( DataFreshness[exported_at_local] ), "yyyy-mm-dd HH:mm" ) & " (UTC+7)"
+		lineageTag: 133b6283-4a15-45dc-bb8c-10690c4ee8c4
+
+	column exported_at_utc
+		dataType: dateTime
+		formatString: General Date
+		lineageTag: ed104d41-7473-4e1a-ad37-cf0a4127ae2b
+		summarizeBy: none
+		sourceColumn: exported_at_utc
+
+		annotation SummarizationSetBy = Automatic
+
+	column exported_at_local
+		dataType: dateTime
+		formatString: General Date
+		lineageTag: 900ff716-0f68-4e1b-a47a-910837f5883b
+		summarizeBy: none
+		sourceColumn: exported_at_local
+
+		annotation SummarizationSetBy = Automatic
+
+	partition DataFreshness = m
+		mode: import
+		source =
+				// Thời điểm dữ liệu được xuất cho Power BI (data/bi/_manifest.json, ghi ở bước cuối pipeline nyc_taxi_e2e).
+				// Một dòng; dùng cho card "Data as of" ở thanh bộ lọc. Không tạo quan hệ.
+				let
+				    Source = Json.Document(File.Contents(RepoFolder & "\data\bi\_manifest.json"), 65001),
+				    ExportedUtc = DateTimeZone.FromText(Source[exported_at_utc]),
+				    Result = #table(
+				        type table [exported_at_utc = datetimezone, exported_at_local = datetime],
+				        {{ExportedUtc, DateTimeZone.RemoveZone(DateTimeZone.SwitchZone(ExportedUtc, 7))}}
+				    )
+				in
+				    Result
+
+	annotation PBI_ResultType = Table

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.14.0/schema.json",
+  "name": "1ec5b419b89b2a661887",
+  "position": {
+    "x": 15.988896599583622,
+    "y": 551.616932685635,
+    "z": 7000,
+    "height": 168.77168632893824,
+    "width": 104,
+    "tabOrder": 6000
+  },
+  "visual": {
+    "visualType": "textbox",
+    "objects": {
+      "general": [
+        {
+          "properties": {
+            "paragraphs": [
+              {
+                "textRuns": [
+                  {
+                    "value": "Valid trips: dropoff after pickup, pickup in 2024-2025, non-negative fare, total and distance. Revenue = TotalAmount (USD). Source: NYC TLC Trip Records.",
+                    "textStyle": {
+                      "fontStyle": "italic"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/page/2.1.0/schema.json",
+  "name": "491fa0fe340d25cdecbc",
+  "displayName": "Overview",
+  "displayOption": "FitToPage",
+  "height": 720,
+  "width": 1280,
+  "objects": {
+    "displayArea": [
+      {
+        "properties": {
+          "verticalAlignment": {
+            "expr": {
+              "Literal": {
+                "Value": "'Middle'"
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "visualInteractions": [
+    {
+      "source": "d33cf572011bc20127b9",
+      "target": "aef49fb09a035224bc0b",
+      "type": "NoFilter"
+    },
+    {
+      "source": "d33cf572011bc20127b9",
+      "target": "9e8508a5b6a6c963de70",
+      "type": "NoFilter"
+    },
+    {
+      "source": "aef49fb09a035224bc0b",
+      "target": "d33cf572011bc20127b9",
+      "type": "NoFilter"
+    },
+    {
+      "source": "aef49fb09a035224bc0b",
+      "target": "9e8508a5b6a6c963de70",
+      "type": "NoFilter"
+    },
+    {
+      "source": "9e8508a5b6a6c963de70",
+      "target": "aef49fb09a035224bc0b",
+      "type": "NoFilter"
+    },
+    {
+      "source": "9e8508a5b6a6c963de70",
+      "target": "d33cf572011bc20127b9",
+      "type": "NoFilter"
+    }
+  ]
+}

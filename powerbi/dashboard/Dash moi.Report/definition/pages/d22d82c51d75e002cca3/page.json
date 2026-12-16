@@ -1,0 +1,50 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/page/2.1.0/schema.json",
+  "name": "d22d82c51d75e002cca3",
+  "displayName": "Pickup & Dropoff Timing",
+  "displayOption": "FitToPage",
+  "height": 720,
+  "width": 1280,
+  "objects": {
+    "displayArea": [
+      {
+        "properties": {
+          "verticalAlignment": {
+            "expr": {
+              "Literal": {
+                "Value": "'Middle'"
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "visualInteractions": [
+    {
+      "source": "270976784a6182930b45",
+      "target": "844055e07869b218629c",
+      "type": "DataFilter"
+    },
+    {
+      "source": "270976784a6182930b45",
+      "target": "a3586d7c0050c71888ad",
+      "type": "DataFilter"
+    },
+    {
+      "source": "844055e07869b218629c",
+      "target": "270976784a6182930b45",
+      "type": "NoFilter"
+    },
+    {
+      "source": "a3586d7c0050c71888ad",
+      "target": "844055e07869b218629c",
+      "type": "NoFilter"
+    },
+    {
+      "source": "a3586d7c0050c71888ad",
+      "target": "270976784a6182930b45",
+      "type": "NoFilter"
+    }
+  ]
+}

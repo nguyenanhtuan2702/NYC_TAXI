@@ -1,0 +1,112 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.14.0/schema.json",
+  "name": "e4e4e4e4e4e4e4e4e4e4",
+  "position": {
+    "x": 856,
+    "y": 184,
+    "z": 17000,
+    "height": 300,
+    "width": 408,
+    "tabOrder": 17000
+  },
+  "visual": {
+    "visualType": "lineChart",
+    "query": {
+      "queryState": {
+        "Category": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "DimMonth"
+                    }
+                  },
+                  "Property": "yearmonth"
+                }
+              },
+              "queryRef": "DimMonth.yearmonth",
+              "nativeQueryRef": "Year-Month",
+              "active": true
+            }
+          ]
+        },
+        "Y": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "HourlyActivity"
+                    }
+                  },
+                  "Property": "Pickups (Borough)"
+                }
+              },
+              "queryRef": "HourlyActivity.Pickups (Borough)",
+              "nativeQueryRef": "Total Pickups",
+              "displayName": "Total Pickups"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "HourlyActivity"
+                    }
+                  },
+                  "Property": "Dropoffs (Borough)"
+                }
+              },
+              "queryRef": "HourlyActivity.Dropoffs (Borough)",
+              "nativeQueryRef": "Total Dropoffs",
+              "displayName": "Total Dropoffs"
+            }
+          ]
+        }
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Column": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "DimMonth"
+                  }
+                },
+                "Property": "yearmonth"
+              }
+            },
+            "direction": "Ascending"
+          }
+        ]
+      }
+    },
+    "objects": {
+      "valueAxis": [
+        {
+          "properties": {
+            "start": {
+              "expr": {
+                "Literal": {
+                  "Value": "0D"
+                }
+              }
+            },
+            "labelDisplayUnits": {
+              "expr": {
+                "Literal": {
+                  "Value": "1000000D"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

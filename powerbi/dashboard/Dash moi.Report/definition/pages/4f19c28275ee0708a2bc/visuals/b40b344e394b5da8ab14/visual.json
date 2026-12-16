@@ -1,0 +1,36 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.14.0/schema.json",
+  "name": "b40b344e394b5da8ab14",
+  "position": {
+    "x": 15.960591133004927,
+    "y": 551.5270935960591,
+    "z": 6000,
+    "height": 168.4729064039409,
+    "width": 125.02463054187193,
+    "tabOrder": 5000
+  },
+  "visual": {
+    "visualType": "textbox",
+    "objects": {
+      "general": [
+        {
+          "properties": {
+            "paragraphs": [
+              {
+                "textRuns": [
+                  {
+                    "value": "Trip volume, tip rate, speed and revenue per trip vary by passenger, distance and rate-code groups. Use the slicers to explore the selected data.",
+                    "textStyle": {
+                      "fontStyle": "italic"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

@@ -1,0 +1,97 @@
+table DimMonth
+	lineageTag: dd3f1507-bb3f-4506-8fd6-cbb23b0deb28
+
+	column monthkey
+		dataType: int64
+		formatString: 0
+		lineageTag: 0be25306-254d-446a-8937-673ba0894173
+		summarizeBy: none
+		sourceColumn: monthkey
+
+		annotation SummarizationSetBy = Automatic
+
+	column year
+		dataType: int64
+		formatString: 0
+		lineageTag: 111abdca-8254-4beb-b7e0-1936299f0bfc
+		summarizeBy: none
+		sourceColumn: year
+
+		annotation SummarizationSetBy = User
+
+	column quarter
+		dataType: int64
+		formatString: 0
+		lineageTag: 2b3f00f7-fcc5-4dff-a473-eef62eab2e8f
+		summarizeBy: none
+		sourceColumn: quarter
+
+		annotation SummarizationSetBy = User
+
+	column month
+		dataType: int64
+		formatString: 0
+		lineageTag: f089ef4e-23bb-4099-aad9-660b5937a25e
+		summarizeBy: none
+		sourceColumn: month
+
+		annotation SummarizationSetBy = User
+
+	column monthname
+		dataType: string
+		lineageTag: f18916c0-581e-4aa5-9f99-2d71f62a25d7
+		summarizeBy: none
+		sourceColumn: monthname
+		sortByColumn: month
+
+		changedProperty = SortByColumn
+
+		annotation SummarizationSetBy = Automatic
+
+	column monthstart
+		dataType: dateTime
+		formatString: Long Date
+		lineageTag: 88d72f80-327d-4f1e-8486-993933bf9ee7
+		summarizeBy: none
+		sourceColumn: monthstart
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column yearmonth
+		dataType: string
+		lineageTag: 49c1c468-0316-4095-b93c-299b51ddbcaf
+		summarizeBy: none
+		sourceColumn: yearmonth
+		sortByColumn: monthkey
+
+		changedProperty = SortByColumn
+
+		annotation SummarizationSetBy = Automatic
+
+	column monthshort
+		dataType: string
+		lineageTag: 562ff6ad-d262-432e-9b46-765c56944e90
+		summarizeBy: none
+		sourceColumn: monthshort
+
+		annotation SummarizationSetBy = Automatic
+
+	partition DimMonth = m
+		mode: import
+		source =
+				// Bảng tháng dựng từ DimDate: một slicer Năm/Tháng lọc được mọi mart
+				// (DimMonth -> DimDate -> TripsDaily/HourlyActivity; DimMonth -> RoutesMonthly/TripProfile/MonthlyKPI).
+				let
+				    Source = DimDate,
+				    Months = Table.Distinct(Table.SelectColumns(Source, {"monthkey", "year", "quarter", "month", "monthname"})),
+				    WithStart = Table.AddColumn(Months, "monthstart", each #date([year], [month], 1), type date),
+				    WithLabel = Table.AddColumn(WithStart, "yearmonth",
+				        each Text.From([year]) & "-" & Text.PadStart(Text.From([month]), 2, "0"), type text),
+				    // Tên tháng 3 chữ cho trục biểu đồ (12 nhãn nằm ngang, không xoay chữ). Sort by column: month.
+				    WithShort = Table.AddColumn(WithLabel, "monthshort", each Text.Start([monthname], 3), type text)
+				in
+				    WithShort
+
+	annotation PBI_ResultType = Table

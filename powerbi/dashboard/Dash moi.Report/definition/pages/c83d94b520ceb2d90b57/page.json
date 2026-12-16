@@ -1,0 +1,114 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/page/2.1.0/schema.json",
+  "name": "c83d94b520ceb2d90b57",
+  "displayName": "Routes & Map",
+  "displayOption": "FitToPage",
+  "height": 720,
+  "width": 1280,
+  "filterConfig": {
+    "filters": [
+      {
+        "name": "aecbb543ee56c7156024",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "TripProfile"
+              }
+            },
+            "Property": "Profile Trips"
+          }
+        },
+        "type": "Categorical",
+        "howCreated": "Drillthrough"
+      }
+    ]
+  },
+  "pageBinding": {
+    "name": "d57b0eb35ccbca2b358a",
+    "type": "Drillthrough",
+    "parameters": [
+      {
+        "name": "c21bd4cbb5cb23767183",
+        "boundFilter": "aecbb543ee56c7156024",
+        "fieldExpr": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "TripProfile"
+              }
+            },
+            "Property": "Profile Trips"
+          }
+        }
+      }
+    ]
+  },
+  "objects": {
+    "displayArea": [
+      {
+        "properties": {
+          "verticalAlignment": {
+            "expr": {
+              "Literal": {
+                "Value": "'Middle'"
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "visualInteractions": [
+    {
+      "source": "7361a7a92224c08e2dde",
+      "target": "e9eab5bae474bb51e50b",
+      "type": "NoFilter"
+    },
+    {
+      "source": "e9eab5bae474bb51e50b",
+      "target": "7361a7a92224c08e2dde",
+      "type": "NoFilter"
+    },
+    {
+      "source": "7361a7a92224c08e2dde",
+      "target": "ce9b7e520aae23ca3604",
+      "type": "NoFilter"
+    },
+    {
+      "source": "7361a7a92224c08e2dde",
+      "target": "1bb8c145d0a542054520",
+      "type": "NoFilter"
+    },
+    {
+      "source": "7361a7a92224c08e2dde",
+      "target": "c2663a2dcee7d50c0a93",
+      "type": "NoFilter"
+    },
+    {
+      "source": "7361a7a92224c08e2dde",
+      "target": "a88145fa3d94b0a0d600",
+      "type": "NoFilter"
+    },
+    {
+      "source": "e9eab5bae474bb51e50b",
+      "target": "ce9b7e520aae23ca3604",
+      "type": "NoFilter"
+    },
+    {
+      "source": "e9eab5bae474bb51e50b",
+      "target": "1bb8c145d0a542054520",
+      "type": "NoFilter"
+    },
+    {
+      "source": "e9eab5bae474bb51e50b",
+      "target": "c2663a2dcee7d50c0a93",
+      "type": "NoFilter"
+    },
+    {
+      "source": "e9eab5bae474bb51e50b",
+      "target": "a88145fa3d94b0a0d600",
+      "type": "NoFilter"
+    }
+  ]
+}

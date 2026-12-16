@@ -1,0 +1,49 @@
+table RevenueComponent
+	lineageTag: f5506fb8-86d9-48d2-8b8d-0743c047f9f0
+
+	column component
+		dataType: string
+		lineageTag: 5e01cd15-f9d4-4670-b26f-48641991b71d
+		summarizeBy: none
+		sourceColumn: component
+		sortByColumn: componentorder
+
+		changedProperty = SortByColumn
+
+		annotation SummarizationSetBy = Automatic
+
+	column componentorder
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: 021b8119-98f2-459d-bc66-84e5d928d5a3
+		summarizeBy: sum
+		sourceColumn: componentorder
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	partition RevenueComponent = m
+		mode: import
+		source =
+				// Bảng tĩnh các khoản doanh thu cho waterfall trang 7 (B3). Không tạo quan hệ: measure
+				// `Component Amount` đọc tên khoản bằng SELECTEDVALUE. Sort by column: component theo componentorder.
+				let
+				    Source = #table(
+				        type table [component = text, componentorder = Int64.Type],
+				        {
+				            {"Fare", 1},
+				            {"Tip", 2},
+				            {"Tolls", 3},
+				            {"Congestion surcharge", 4},
+				            {"Airport fee", 5},
+				            {"CBD congestion fee", 6},
+				            {"Other surcharges", 7},
+				            {"Unreconciled", 8}
+				        }
+				    )
+				in
+				    Source
+
+	annotation PBI_ResultType = Table

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.14.0/schema.json",
+  "name": "00b51e19a291029bd1e7",
+  "position": {
+    "x": 15.960591133004927,
+    "y": 551.5270935960591,
+    "z": 7000,
+    "height": 168.4729064039409,
+    "width": 167.58620689655172,
+    "tabOrder": 6000
+  },
+  "visual": {
+    "visualType": "textbox",
+    "objects": {
+      "general": [
+        {
+          "properties": {
+            "paragraphs": [
+              {
+                "textRuns": [
+                  {
+                    "value": "Routes are directed Pickup → Dropoff pairs and Top 10 is ranked by trips. The map can show actual pickup or dropoff counts by zone.",
+                    "textStyle": {
+                      "fontStyle": "italic"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}
