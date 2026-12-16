@@ -275,6 +275,16 @@ DEFINE
             [Pickup Revenue],
             KEEPFILTERS ( TREATAS ( VALUES ( DimLocation[borough] ), HourlyActivity[borough] ) )
         )
+    // So sánh cùng tập ngày và bộ lọc hoạt động với kỳ tương ứng năm trước.
+    MEASURE HourlyActivity[Pickup Revenue YoY %] =
+        VAR currentRevenue = [Pickup Revenue (Borough)]
+        VAR priorYearRevenue =
+            CALCULATE ( [Pickup Revenue (Borough)], SAMEPERIODLASTYEAR ( DimDate[fulldate] ) )
+        RETURN
+            IF (
+                NOT ISBLANK ( currentRevenue ) && NOT ISBLANK ( priorYearRevenue ),
+                DIVIDE ( currentRevenue - priorYearRevenue, priorYearRevenue )
+            )
     // Tỷ trọng doanh thu của một giờ trong tổng doanh thu cả ngày của quận đó (mỗi dòng heatmap cộng = 100%).
     MEASURE HourlyActivity[Pickup Revenue Hour Share] =
         DIVIDE (
@@ -403,10 +413,16 @@ DEFINE
     // (03/2025) làm quãng đường trung bình của tuyến Upper East Side South → North lên 12,07 dặm (bình thường 1,04).
     MEASURE RoutesMonthly[Route Avg Duration (min)] =
         DIVIDE ( SUM ( RoutesMonthly[total_duration_minutes] ), SUM ( RoutesMonthly[valid_duration_trips] ) )
-    // Tỷ trọng của tuyến trong mọi chuyến của lựa chọn. REMOVEFILTERS trên cột route cũng bỏ bộ lọc Top N
-    // của visual, nên mẫu số là tổng mọi tuyến chứ không phải tổng 10 tuyến đang hiện.
+    // Visual dùng route_display làm dòng và route_key làm Top N; bỏ cả hai để mẫu số là mọi tuyến
+    // trong phạm vi các slicer còn lại, không phải chuyến của riêng một dòng.
     MEASURE RoutesMonthly[Route Trip Share] =
-        DIVIDE ( [Route Trips], CALCULATE ( [Route Trips], REMOVEFILTERS ( RoutesMonthly[route_key] ) ) )
+        DIVIDE (
+            [Route Trips],
+            CALCULATE (
+                [Route Trips],
+                REMOVEFILTERS ( RoutesMonthly[route_key], RoutesMonthly[route_display] )
+            )
+        )
     // Số tuyến (cặp tên khu vực đón → trả) có ít nhất một chuyến.
     MEASURE RoutesMonthly[Route Count] = DISTINCTCOUNT ( RoutesMonthly[route_key] )
     // Mức tập trung: 10 tuyến đông nhất chiếm bao nhiêu phần trăm chuyến (hòa ở hạng 10 thì lấy cả nhóm hòa).
@@ -461,12 +477,18 @@ DEFINE
         DIVIDE ( [Profile Trips], CALCULATE ( [Profile Trips], ALLSELECTED () ) )
     MEASURE TripProfile[Profile Avg Tip Rate] =
         DIVIDE ( SUM ( TripProfile[credit_tip_amount] ), SUM ( TripProfile[credit_fare_amount] ) )
-    // B1: vận tốc trung bình = trung bình vận tốc từng chuyến hợp lệ (modeling.pdf trang 4).
+    // B1: tỷ lệ tổng quãng đường / tổng giờ trên cùng tập chuyến có vận tốc hợp lệ.
     MEASURE TripProfile[Profile Avg Speed (mph)] =
-        DIVIDE ( SUM ( TripProfile[sum_trip_speed] ), SUM ( TripProfile[valid_speed_trips] ) )
-    // Cách tính thay thế trong câu B1: tổng quãng đường / tổng giờ (trên mọi chuyến của Fact).
+        DIVIDE (
+            SUM ( TripProfile[valid_speed_distance] ),
+            SUM ( TripProfile[valid_speed_hours] )
+        )
     MEASURE TripProfile[Profile Overall Speed (mph)] =
-        DIVIDE ( SUM ( TripProfile[total_distance] ), SUM ( TripProfile[total_duration_minutes] ) / 60 )
+        DIVIDE (
+            SUM ( TripProfile[valid_speed_distance] ),
+            SUM ( TripProfile[valid_speed_hours] )
+        )
+    MEASURE TripProfile[Profile Valid Speed Trips] = SUM ( TripProfile[valid_speed_trips] )
     MEASURE TripProfile[Profile Avg Distance (mi)] =
         DIVIDE ( SUM ( TripProfile[total_distance] ), SUM ( TripProfile[valid_distance_trips] ) )
     MEASURE TripProfile[Profile Avg Revenue per Trip] = DIVIDE ( [Profile Revenue], [Profile Trips] )

@@ -29,7 +29,7 @@ Repository có cấu hình Mage trigger `monthly_e2e` ở trạng thái `active`
 | Kho dữ liệu | DuckDB 1.5 (một file `data/warehouse/nyc_taxi.duckdb`) | Lưu `raw`, `stage`, `dds`, `olap` |
 | Transform, test | dbt-core 1.12 + dbt-duckdb 1.11 (venv riêng `/opt/dbt` trong container) | Staging, snapshot SCD2, Dimension/Fact, OLAP mart và dbt tests |
 | Kiểm tra chất lượng | `tests/run_quality_tests.py` (chỉ đọc) | Đối chiếu xuyên tầng `raw → stage → dds → olap` |
-| Báo cáo | Power BI Desktop | Đọc Parquet do pipeline xuất; template `.pbit` trong repo |
+| Báo cáo | Power BI Desktop | `powerbi/dashboard/NYC_Taxi_Dashboard.pbit` là template chính thức; PBIP/PBIR chỉ dùng tạm để chỉnh sửa cục bộ, không lưu trên Git |
 | CI | Không có `.github/workflows/` trong checkout | dbt tests và runner QA là các bước của Mage pipeline, không phải GitHub Actions |
 
 ## Kết quả
@@ -65,7 +65,7 @@ Set-Location NYC_TAXI
 
 Lần chạy đầu tải 24 file Parquet từ TLC và build Fact từ đầu, nên lâu hơn nhiều so với các lượt sau. `.env` không bắt buộc: mọi biến (`DUCKDB_*`, `RAW_DATA_DIR`) có mặc định trong `docker-compose.yml`. Muốn nhận cảnh báo qua Slack/Discord/Teams thì sao chép `.env.example` thành `.env` và đặt `ALERT_WEBHOOK_URL`.
 
-Sau đó mở `powerbi/dashboard/NYC_Taxi_Dashboard.pbit`, nhập `RepoFolder` là thư mục gốc repo. Chi tiết: [docs/guides/powerbi.md](docs/guides/powerbi.md).
+Trước khi refresh, chạy `.\tasks.ps1 export-bi` để tạo các file Parquet trong `data/bi/` và bảo đảm `powerbi/map_shapes/taxi_zone_centroids.csv` có mặt (nếu thiếu, chạy `.\tasks.ps1 build-map`). Mở template chính thức `powerbi/dashboard/NYC_Taxi_Dashboard.pbit` bằng Power BI Desktop, đặt parameter `RepoFolder` thành đường dẫn repository thực tế trên máy (không có dấu `\` ở cuối), rồi chọn **Home > Refresh**. PBIP/PBIR chỉ là định dạng trung gian chỉnh sửa cục bộ, không commit lên Git. Chưa xác nhận refresh bằng Power BI Desktop runtime. Chi tiết: [docs/guides/powerbi.md](docs/guides/powerbi.md).
 
 ## Lệnh thường dùng
 
@@ -118,7 +118,7 @@ DuckDB chỉ cho một tiến trình ghi: không chạy pipeline Mage và `dbt b
 └── docs/                     # guides/, data_modeling/, test_plans_and_logs/
 ```
 
-Không commit: `data/raw`, `data/warehouse`, `data/bi`, `.env`, file `.pbix` (khoảng 125 MB, có dữ liệu).
+Không commit: `data/raw`, `data/warehouse`, `data/bi`, `.env`, file `.pbix` (khoảng 125 MB, có dữ liệu) và project PBIP/PBIR trung gian. PBIT template chính thức được lưu tại `powerbi/dashboard/NYC_Taxi_Dashboard.pbit`.
 
 ## Quy trình Git
 

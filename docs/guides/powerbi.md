@@ -9,6 +9,8 @@ DuckDB (olap.*, dds.dim*) ──export-bi──> data/bi/*.parquet ──Power Q
 
 Power BI không đọc trực tiếp file DuckDB (cần cài thêm ODBC driver, và khi Power BI giữ kết nối thì Mage/dbt không ghi được). Vì vậy dữ liệu được xuất ra Parquet, đọc bằng connector Parquet có sẵn của Power BI Desktop. Fact (~85 triệu dòng) không được xuất: báo cáo dùng 5 mart đã tổng hợp (xem [olap.md](olap.md)).
 
+> **File bàn giao chính thức:** `powerbi/dashboard/NYC_Taxi_Dashboard.pbit`. Mở file này bằng Power BI Desktop. PBIP/PBIR chỉ là định dạng trung gian để chỉnh sửa cục bộ, không lưu trên Git.
+
 File trong repo:
 
 | File | Nội dung |
@@ -29,13 +31,16 @@ Chạy sau mỗi lần pipeline (ingest → `dbt build`) có dữ liệu mới, 
 
 Kết quả 18/11/2026: 12 file, ~110 MB (`mart_trips_daily` 64 MB, `mart_routes_monthly` 40 MB, còn lại < 4 MB).
 
-## 2. Dựng model trong Power BI Desktop
+## 2. Mở và refresh PBIT trong Power BI Desktop
 
-### 2.1 Tham số và truy vấn
-1. **Home > Transform data** để mở Power Query Editor.
-2. **Manage Parameters > New Parameter**: tên `RepoFolder`, Type `Text`, Current value = thư mục gốc repo trên máy bạn, ví dụ `D:\DEADLINE\DATA_ENGINEER\DE_TO_CV` (không có `\` ở cuối). Nội dung tương đương ở `powerbi/queries/RepoFolder.pq`.
-3. Với mỗi file còn lại trong `powerbi/queries/`: **New Source > Blank Query**, đổi tên query đúng bằng tên file (vd `TripsDaily`), mở **Advanced Editor**, dán nội dung file. Thứ tự: `DimDate` trước `DimMonth` (DimMonth đọc từ DimDate).
-4. **Close & Apply**. Kiểm tra số dòng (cột phải dưới cùng ở Table view) so với `data/bi/_manifest.json`; riêng `DimDate` ít hơn 1 dòng (đã bỏ dòng Unknown).
+### 2.1 PBIT, RepoFolder và dữ liệu đầu vào
+1. Sau khi pipeline có dữ liệu mới, chạy `.\tasks.ps1 export-bi` để tạo/cập nhật `data/bi/*.parquet`.
+2. Bảo đảm `powerbi/map_shapes/taxi_zone_centroids.csv` có mặt trong repository; nếu cần dựng lại, chạy `.\tasks.ps1 build-map`.
+3. Mở `powerbi/dashboard/NYC_Taxi_Dashboard.pbit` bằng Power BI Desktop. Đây là template chính thức đã có report, model, queries, relationships và measures.
+4. Khi được hỏi parameter hoặc trong **Transform data > Manage Parameters**, đặt `RepoFolder` (Type `Text`) thành đường dẫn thư mục gốc repository trên máy bạn, không có `\` ở cuối. PBIT không chứa đường dẫn máy cá nhân; cần cấu hình parameter trước khi refresh. Nội dung M tương đương ở `powerbi/queries/RepoFolder.pq`.
+5. Chọn **Home > Refresh**. Nếu cần kiểm tra số dòng, đối chiếu với `data/bi/_manifest.json`; riêng `DimDate` ít hơn 1 dòng do đã bỏ dòng Unknown.
+
+Các bảng dưới đây là tài liệu tham khảo nếu cần dựng lại hoặc chỉnh sửa model thủ công; khi mở PBIT hiện có, không cần tạo lại queries, relationships hay measures.
 
 | Query | Nguồn | Xử lý thêm trong M |
 |---|---|---|
@@ -51,7 +56,7 @@ Kết quả 18/11/2026: 12 file, ~110 MB (`mart_trips_daily` 64 MB, `mart_routes
 | `RevenueComponent` | bảng tĩnh trong M (không đọc file) | 8 khoản doanh thu + `componentorder`, cho waterfall trang 7; **không tạo quan hệ** |
 | `DataFreshness` (tùy chọn) | `data/bi/_manifest.json` | Một dòng: thời điểm xuất dữ liệu (UTC và giờ VN), cho card "Data as of" (mục 6); **không tạo quan hệ** |
 
-### 2.2 Quan hệ (Model view)
+### 2.2 Quan hệ (tham khảo khi dựng model thủ công)
 
 Tất cả là một-nhiều (1 → *), lọc một chiều từ Dimension sang mart. Tắt **Autodetect relationships** (File > Options > Current file > Data load) để Power BI không tự nối sai, rồi tạo tay:
 
@@ -71,13 +76,13 @@ Tất cả là một-nhiều (1 → *), lọc một chiều từ Dimension sang 
 
 `HourlyActivity` có cột `borough` riêng (quận của điểm đón hoặc trả theo vai trò), không nối DimLocation.
 
-### 2.3 Thiết lập cột
+### 2.3 Thiết lập cột (tham khảo khi dựng model thủ công)
 - **Mark as date table:** chọn `DimDate` > Table tools > Mark as date table > cột `fulldate` (cần cho `Revenue PM`, `Revenue PY`).
 - **Sort by column:** `DimDate[monthname]`, `DimMonth[monthname]` và `DimMonth[monthshort]` theo `month`; `DimDate[dayname]` và `HourlyActivity[dayname]` theo `dayofweek`; `HourlyActivity[monthname]` theo `month`; `HourlyActivity[timeslot]` theo `hour`; `DimMonth[yearmonth]` theo `monthkey`; `DimPaymentType[paymenttypename]` theo `paymentorder`; `DimPassengerGroup[passengergroupname]` theo `passengerorder`; `DimDistanceGroup[distancegroupname]` theo `distancegroupsk`; `RevenueComponent[component]` theo `componentorder`.
 - **Ẩn** (Hide in report view) mọi cột `*sk`, `monthkey`, và các cột thuộc tính trùng trong mart (`year`, `month`, `borough`, `vendorname`... của `TripsDaily`) để người xem luôn dùng cột của Dimension: tránh slicer chỉ lọc được một mart.
 - **Data category:** `DimLocation[latitude]` = Latitude, `[longitude]` = Longitude; `DimLocation[borough]` = State or Province (tùy chọn).
 
-### 2.4 Measure
+### 2.4 Measures (tham khảo khi dựng model thủ công)
 1. Mở **DAX query view** (biểu tượng thứ tư ở thanh bên trái).
 2. Dán toàn bộ `powerbi/dax/measures.dax`, bấm **Run**: kết quả `EVALUATE` cuối file phải là `Trips` = 85.745.246 (bằng `Profile Trips`, `Route Trips`, `Pickup Trips`, `KPI Trips`).
 3. Bấm **Update model with changes** để thêm toàn bộ measure vào model.
@@ -85,29 +90,29 @@ Tất cả là một-nhiều (1 → *), lọc một chiều từ Dimension sang 
 
 ## 3. Các trang báo cáo
 
-> Bảng dưới đây mô tả `powerbi/dashboard/Dash moi.pbip` trong checkout hiện tại. PBIT trong repo có cùng tên/thứ tự 7 trang nhưng chưa đồng bộ các visual mới hơn: ví dụ visual A3 trong PBIT vẫn là bảng “Payment type summary”, không phải Matrix. PBIP và sidecar `.Report`/`.SemanticModel` hiện chưa được Git theo dõi, nên nội dung hướng dẫn này chưa tái tạo được từ một bản clone mới. Không suy ra các chỉnh sửa PBIP đã có trong PBIT.
+> Bảng dưới đây mô tả dashboard trong `powerbi/dashboard/NYC_Taxi_Dashboard.pbit`, template chính thức được lưu trên Git. PBIP/PBIR và các sidecar chỉ là định dạng trung gian trên máy cá nhân, không dùng làm file bàn giao hoặc commit lên repository.
 
 Slicer không giống nhau trên mọi trang; dùng đúng trường được liệt kê cho từng trang.
 
-| Trang thực tế | Câu | Visual và trường/measure trong PBIP |
+| Trang thực tế | Câu | Visual và trường/measure trong PBIT |
 |---|---|---|
 | **Overview** | A1, A6, A8 | KPI `Trips`, `Passengers`, `Revenue`, `Avg Revenue per Trip`; biểu đồ `Monthly Trips`, `Monthly Revenue (USD)` và passenger totals; bảng `Activity by Borough (pickup)` dùng `DimLocation[borough]`, `Trips`, `Revenue`, `Passengers`, `Avg Revenue per Trip`, `Revenue Share`. Slicers: `DimMonth[year]`, `DimMonth[yearmonth]`, `DimLocation[borough]`. |
-| **Revenue by Zone & Vendor** | A2, 5b | `Revenue by Borough > Zone and Vendor`: hàng `HourlyActivity[borough]`, `[zone]`; cột `HourlyActivity[vendorname]`; giá trị `Pickup Revenue (Borough)`. Các visual khác dùng `Pickup Revenue (Borough)` theo Borough, Zone, Hour hoặc Year-Month; `Pickup Revenue Hour Share` cho ma trận Borough × Hour. Slicers: `HourlyActivity[fulldate]`, `[borough]`, `[vendorname]`, `[hour]`, `[zone]`. |
+| **Revenue by Zone & Vendor** | A2, B5b | `Revenue by Borough > Zone and Vendor`: hàng `HourlyActivity[borough]`, `[zone]`; cột `HourlyActivity[vendorname]`; giá trị `Pickup Revenue (Borough)`. Các visual khác dùng measure pickup theo Borough, Zone, Hour hoặc Year-Month; B5b gồm matrix Borough × Year-Month và doanh thu pickup theo giờ. `Pickup Revenue YoY %` dùng cùng filter context hoạt động và `DimDate[fulldate]`. Slicers: `DimDate[fulldate]`, `DimLocation[borough]`, `HourlyActivity[vendorname]`, `[hour]`, `[zone]`. |
 | **Payment Methods** | A3 | Matrix `Trips by Borough and Payment Method`: hàng `DimLocation[borough]`, cột `DimPaymentType[paymenttypename]`, giá trị `TripsDaily[Trips (Matrix)]`; 5 Borough và danh mục thanh toán được giữ lại, tổ hợp rỗng hiện 0, Grand Total loại các location không thuộc Borough. Cùng trang còn có `Monthly share of trips by payment type` và `Payment mix by borough (pickup)`. Slicers: `DimMonth[year]`, `[yearmonth]`, `DimLocation[borough]`. |
-| **Pickup & Dropoff Timing** | A4 | Ma trận ngày trong tuần × giờ: hàng `DimDate[dayname]`, cột `HourlyActivity[hour]`, giá trị `Pickup Trips`, `Dropoff Trips`; biểu đồ tổng Pickup/Dropoff theo giờ và `Avg Daily Net Pickups` theo giờ/Borough. Slicers: `DimMonth[year]`, `[yearmonth]`, `DimLocation[borough]`. |
-| **Trip Profile** | A5, B1 | Matrix: hàng `TripProfile[ratecodename]`, `[passengergroupname]`; cột `[distancegroupname]`; giá trị `Profile Trips`. Bảng `Rate code summary` dùng các measure Profile; biểu đồ `Card tip rate by trip distance` dùng `Profile Avg Tip Rate`, tooltip có `Profile Avg Speed (mph)` và `Profile Trips`. Slicers: `TripProfile[pickup_borough]`, `DimMonth[year]`, `[yearmonth]`. |
-| **Routes & Map** | A7, B5a, B5b | `Busiest routes`: `RoutesMonthly[route_display]`, `Route Trips`, `Route Trip Share`, `Route Avg Duration (min)`, `Route Avg Revenue per Trip`; Top 10 theo chuyến. `Highest-revenue routes` là bảng riêng, Top 10 theo `Route Revenue`. `route_key` giữ định danh cặp LocationID, không phải nhãn hiển thị. Shape Map dùng `DimLocation[locationid]`, `Zone Map Value`, tooltip Pickup/Dropoff; slicers `DimMonth[year]`, `[yearmonth]`, `DimLocation[borough]`, `MapMode[mode]`. Không có visual bubble-map B5b riêng trong PBIP hiện tại. |
+| **Pickup & Dropoff Timing** | A4 | Ma trận ngày trong tuần × giờ và hai biểu đồ pickup/dropoff theo giờ, Year-Month dùng `Pickups (Borough)`/`Dropoffs (Borough)` để Borough slicer lọc đúng vai trò; `Avg Daily Net Pickups` theo giờ/Borough. Slicers: `DimMonth[year]`, `[yearmonth]`, `DimLocation[borough]`. |
+| **Trip Profile** | A5, B1 | Matrix: hàng `TripProfile[ratecodename]`, `[passengergroupname]`; cột `[distancegroupname]`; giá trị `Profile Trips`. Bảng `Rate code summary` dùng các measure Profile, gồm `Profile Valid Speed Trips`; B1 speed là `SUM(valid_speed_distance) / SUM(valid_speed_hours)` trên cùng tập chuyến hợp lệ. Biểu đồ `Card tip rate by trip distance` dùng `Profile Avg Tip Rate`, tooltip có `Profile Avg Speed (mph)` và `Profile Trips`. Slicers: `TripProfile[pickup_borough]`, `DimMonth[year]`, `[yearmonth]`. |
+| **Routes & Map** | A7, B5a | `Busiest routes`: `RoutesMonthly[route_display]`, `Route Trips`, `Route Trip Share`, `Route Avg Duration (min)`, `Route Avg Revenue per Trip`; Top 10 theo chuyến. `Route Trip Share` loại filter dòng `route_display` và filter Top 10 `route_key` khỏi mẫu số nhưng giữ slicers. `route_key` là cặp LocationID có hướng; `route_display` chỉ là nhãn. Shape Map dùng `DimLocation[locationid]`, `Zone Map Value`, tooltip Pickup/Dropoff; slicers `DimMonth[year]`, `[yearmonth]`, `DimLocation[borough]`, `MapMode[mode]`. |
 | **Trends & Comparisons** | B2, B3, B4 | B2 `June vs May revenue change by pickup borough`: `Revenue June vs May`, tooltip May/June revenue và tỷ lệ; chọn một `DimMonth[year]`, bỏ `N/A`, `Unknown`, `EWR`. B3 waterfall `Component per Trip Change` theo `RevenueComponent[component]`. B4 `Revenue & Trips: MoM and YoY growth by month and year`: trục `DimMonth[yearmonth]`, hiển thị tỷ lệ Revenue/Trips MoM và YoY; tooltip có kỳ hiện tại, kỳ gốc và chênh lệch. Slicers: `DimMonth[year]`, `[yearmonth]`, `DimLocation[borough]`. Visual `Monthly revenue, 2025 vs 2024` riêng biệt (không phải B2) hiện vẫn có visual filter cố định 2024/2025 và không theo Year slicer. |
 
 ## 4. Bản đồ Taxi Zone (B5)
 
 **Shape map** (tô màu từng khu vực):
 1. File > Options > Preview features: bật **Shape map visual**, khởi động lại Power BI nếu được yêu cầu.
-2. Trong PBIP hiện tại, **Location** = `DimLocation[locationid]`, màu = `RoutesMonthly[Zone Map Value]`; slicer `MapMode[mode]` chuyển Pickup/Dropoff. Tooltip có `Zone Pickups` và `Zone Dropoffs`; `Zone Net Inflow` chỉ là thông tin tooltip, không phải thước đo màu.
+2. Trong dashboard, **Location** = `DimLocation[locationid]`, màu = `RoutesMonthly[Zone Map Value]`; slicer `MapMode[mode]` chuyển Pickup/Dropoff. Tooltip có `Zone Pickups` và `Zone Dropoffs`; `Zone Net Inflow` chỉ là thông tin tooltip, không phải thước đo màu.
 3. Format > Map settings > Map type: **Custom map** > Add map type: chọn `powerbi/map_shapes/taxi_zones.topojson`.
 4. Mục **View map keys** phải hiện danh sách `LocationID`; nếu khóa không khớp (bản đồ xám), đổi Location sang `DimLocation[locationid]` kiểu Text.
 
-LocationID 264/265 không có geometry trong TopoJSON và được đánh dấu `isonmap=false`; không tạo geometry thay thế. PBIP hiện tại không có visual bản đồ bong bóng B5b riêng.
+LocationID 264/265 không có geometry trong TopoJSON và được đánh dấu `isonmap=false`; không tạo geometry thay thế. B5b là các visual doanh thu theo borough/thời gian trên trang **Revenue by Zone & Vendor**, không phải visual map; Shape Map trên trang **Routes & Map** là B5a.
 
 ## 5. Đối chiếu số liệu
 
@@ -141,4 +146,4 @@ Lệch so với bảng này thường do: thiếu quan hệ hoặc quan hệ sai
      Data As Of = "Data as of " & FORMAT ( MAX ( DataFreshness[exported_at_local] ), "yyyy-mm-dd HH:mm" ) & " (UTC+7)"
      ```
   3. Đặt Card ở góc trên bên phải mỗi trang, chỗ trống ngang hàng tiêu đề trang: Format > General > Properties: X `1024`, Y `16`, Width `240`, Height `36`. Tắt nền, viền, nhãn category; giá trị căn phải, chữ 9 pt, màu `#8A94A3`. Mép phải (1264) thẳng với mép phải các bảng rộng 1048 px. Làm ở một trang rồi copy (Ctrl+C / Ctrl+V) sang các trang khác; Power BI giữ nguyên vị trí. Không đặt ở cuối thanh bên trái: ô ghi chú đã chiếm từ y 552 đến hết trang.
-- **Lưu file:** `powerbi/dashboard/NYC_Taxi_Dashboard.pbix` chứa cả dữ liệu đã nạp (khoảng 125 MB, vượt giới hạn 100 MB của GitHub) và bị `.gitignore` bỏ qua. PBIT `powerbi/dashboard/NYC_Taxi_Dashboard.pbit` là template trong repo, chỉ chứa model, truy vấn, measure và báo cáo; mở file sẽ hỏi `RepoFolder` rồi nạp lại `data/bi/*.parquet`, nên cần chạy `.\tasks.ps1 export-bi` trước. PBIT hiện chưa được đồng bộ với PBIP `Dash moi` trong checkout; PBIP và sidecar chưa được Git theo dõi. Xem ghi chú ở mục 3 trước khi dùng PBIT như bản dựng cuối.
+- **File dashboard chính thức:** `powerbi/dashboard/NYC_Taxi_Dashboard.pbit`. Đặt parameter `RepoFolder` thành đường dẫn repository trên máy, bảo đảm `data/bi/*.parquet` và `powerbi/map_shapes/taxi_zone_centroids.csv` sẵn có, rồi chọn Home > Refresh. File `.pbix` chứa dữ liệu đã nạp (khoảng 125 MB) không đưa lên Git; PBIP/PBIR chỉ là định dạng chỉnh sửa cục bộ và không được commit.
