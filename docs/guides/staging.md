@@ -77,7 +77,7 @@ Mỗi cờ ở trên là một **Rule** khai báo trong seed `dq_rules` (bảng 
 
 SQL lấy ngưỡng bằng macro `dq_threshold('DQ09')` (`dbt/macros/dq_rules.sql`), là một truy vấn con đọc `dq.dq_rules` lúc chạy. **Đổi ngưỡng:** sửa cột `threshold_value` trong `dbt/seeds/dq_rules.csv`, rồi chạy `.\tasks.ps1 dbt-build` (hoặc `.\tasks.ps1 e2e`). Không cần sửa SQL. Tên cờ giữ nguyên (`..._24h`, `..._100mph`) để không làm hỏng các bước sau, dù ngưỡng thật có thể khác.
 
-**Ngưỡng 100 mph thống nhất giữa hai tầng (#28, #29).** Trước đây staging tính vận tốc bằng thời lượng chưa làm tròn, còn mart tính từ cột `tripdurationminutes` của Fact (làm tròn 2 chữ số), và ngưỡng 100 viết cố định ở hai nơi. Kết quả hai tầng lệch nhau 48 chuyến quanh mốc 100 mph. Giờ cả hai dùng chung macro `trip_speed_mph`, cùng độ chính xác (thời lượng làm tròn 2 chữ số) và cùng ngưỡng `DQ09`. Test `assert_speed_rule_consistent_across_layers` kiểm tra số chuyến có vận tốc hợp lệ ở mart bằng số chuyến không bật cờ ở staging.
+**Ngưỡng 100 mph thống nhất giữa hai tầng (#28, #29).** Trước đây staging tính vận tốc bằng thời lượng chưa làm tròn, còn mart tính từ cột `tripdurationminutes` của Fact (làm tròn 2 chữ số), và ngưỡng 100 viết cố định ở hai nơi. Kết quả số chuyến vượt ngưỡng ở hai tầng lệch nhau 48 (23.685 so với 23.637 chuyến trong Fact); tính từng chuyến thì 54 chuyến quanh mốc 100 mph bị xếp khác nhau (51 chuyến chỉ cách cũ gắn cờ, 3 chuyến chỉ cách mới gắn cờ). Giờ cả hai dùng chung macro `trip_speed_mph`, cùng độ chính xác (thời lượng làm tròn 2 chữ số) và cùng ngưỡng `DQ09`. Test `assert_speed_rule_consistent_across_layers` kiểm tra số chuyến có vận tốc hợp lệ ở mart bằng số chuyến không bật cờ ở staging.
 
 **Thống kê vi phạm theo Rule (#3):** bảng `dq.dq_rule_violations`, một dòng cho mỗi Rule × tháng của file nguồn: `violated_rows`, `violated_pct`, `violated_rows_in_fact` (vi phạm nhưng vẫn trong Fact), `violated_rows_not_in_fact`, kèm ngưỡng đang dùng. Cờ lấy tự động từ các cột `is_*` của staging; cờ chưa có Rule hoặc Rule không có cờ đều làm test `assert_dq_rules_match_flags` FAIL.
 
@@ -144,7 +144,7 @@ Các truy vấn đo lỗi trên `raw.yellow_tripdata` / `raw.taxi_zone_lookup`. 
 | `07_profile_outliers.sql` | Giá trị cực đoan, vận tốc > 100 mph, phụ phí âm | 14 s |
 | `08_profile_by_month.sql` | Lỗi theo từng file (tháng) | 7 s |
 | `09_profile_followup.sql` | File có dòng đón ngoài kỳ; top 5 giờ "trả trước đón" ở 11/2024, 11/2025 | 3 s |
-| `10_profile_duplicates.sql` | Nhóm dòng trùng hoàn toàn trong **một file** (đổi tên file ở dòng `SET VARIABLE f = ...`) | 4 s |
+| `10_profile_duplicates.sql` | Nhóm dòng trùng hoàn toàn trong **một file**; chọn tháng bằng tham số, vd `.\tasks.ps1 profile 10_profile_duplicates.sql 2024-03` (#38; bỏ tháng thì quét tháng đầu kỳ) | 4 s |
 | `11_profile_consistency.sql` | Tổng tiền so với các khoản thành phần; thống kê và tên trùng của Zone Lookup | 4 s |
 
 ## Lưu ý

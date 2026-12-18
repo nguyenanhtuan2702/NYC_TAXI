@@ -220,7 +220,7 @@ Kiểm tra bộ test có bắt được lỗi thật hay không, bằng cách c�
 
 | Ngày | Tình huống cố ý tạo | Kỳ vọng | Kết quả |
 |---|---|---|---|
-| 18/11/2026 | Bản sao 2 tháng: nạp trùng 10 dòng file 2024-01, xóa 1 dòng file 2024-02 | `RAW-DUP-01`, `RAW-REC-03` FAIL, mã thoát 1 | Đúng như kỳ vọng (`RAW-CMP-01` cũng FAIL vì bảng thử tạo bằng `CREATE TABLE AS` không giữ NOT NULL) |
+| 18/11/2026 | Bản sao 2 tháng: nạp trùng 10 dòng file 2024-01, xóa 1 dòng file 2024-02 | `RAW-DUP-01`, `RAW-REC-03` FAIL, mã thoát 1 (lúc này chưa có `RAW-DUP-02`, kiểm tra đó được thêm ngày 04/12/2026 ở #33) | Đúng như kỳ vọng (`RAW-CMP-01` cũng FAIL vì bảng thử tạo bằng `CREATE TABLE AS` không giữ NOT NULL) |
 | 04/12/2026 | File thử nạp trùng dòng 12 và 18, mất dòng 10 và 20 (số dòng, min, max, tổng không đổi) | Kiểm tra cũ (min/max/tổng) bỏ sót; `RAW-DUP-01` mới và `RAW-DUP-02` phát hiện | Kiểm tra cũ PASS (bỏ sót); `RAW-DUP-01`, `RAW-DUP-02` báo đúng file lỗi |
 | 04/12/2026 | `DUCKDB_PATH` trỏ tới file không tồn tại | `PF-DB-CONNECT`, `SM-ALL` BLOCKED (bắt buộc), mã thoát 3 | Đúng như kỳ vọng |
 | 04/12/2026 | Một tiến trình khác giữ khóa ghi file DuckDB | BLOCKED bắt buộc, mã thoát 3 | Đúng như kỳ vọng |
@@ -230,12 +230,16 @@ Kiểm tra bộ test có bắt được lỗi thật hay không, bằng cách c�
 
 ## 5. Kết quả chạy
 
+### Chạy lại ngày 16/12/2026 (kiểm tra tái lập)
+
+Chạy lại toàn bộ trên cùng kho, không đổi code dbt, Mage hay QA: `dbt build --full-refresh` **151/151 PASS** (1.434 s); `qa full` **57 PASS, 0 FAIL, 1 NOT APPLICABLE**, cả 58 kiểm tra cùng trạng thái và cùng giá trị thực tế với lượt 06/12 (384 s); 4 script kịch bản lỗi **108/108 PASS**. Chỉ thời gian chạy và kích thước file kho khác (phụ thuộc máy), nên báo cáo giữ số liệu lượt 06/12 ở mục 5.0.
+
 ### 5.0. Sau #19, #27, #32, #35, #38 (cấu hình kỳ phân tích, mapping cột, cờ NULL và số khách âm), chạy trong container ngày 06/12/2026
 
 | Lượt | Kết quả |
 |---|---|
 | `dbt build --full-refresh` (dựng lại Fact theo kỳ đọc từ seed và quy tắc số khách mới) | **151/151 PASS** (17 model, 3 seed, 1 snapshot, 7 unit test, 123 data test), 1.106 s |
-| `e2e` (`dbt_select = dq_rules`: bộ nạp đọc kỳ và mapping từ CSV, tự kiểm mapping khớp bảng raw trước khi nạp) | 6/6 bước completed, 166 s; QA `all` 51 PASS, 0 FAIL (có `PF-CFG-01`) |
+| `e2e` (`dbt_select = dq_rules`: bộ nạp đọc kỳ và mapping từ CSV, tự kiểm mapping khớp bảng raw trước khi nạp) | 6/6 bước completed, 166 s; QA `all` 51 PASS, 0 FAIL (có `PF-CFG-01`), 6 NOT RUN vì pipeline mặc định tắt quét bảng lớn (`qa_large_scans = false`), 1 NOT APPLICABLE; lượt `qa full` bên dưới chạy đủ |
 | `tests/test_project_config.py` (mục 3.4) | **20/20 PASS** |
 | 2 script kịch bản của Vân chạy lại sau khi sửa bộ nạp | `test_ingest_edge_cases.py` 49/49, `test_dbt_scenarios.py` 19/19 PASS |
 | `qa full` (log `run_20261206T144013Z.md`) | **57 PASS, 0 FAIL, 1 NOT APPLICABLE** (`PF-COMPOSE-01`), 58 kiểm tra, mã thoát 0, tổng 305 s |

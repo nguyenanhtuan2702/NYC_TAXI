@@ -1,11 +1,12 @@
-# Kiểm thử: dbt test và runner QA chỉ đọc
+# Kiểm thử: dbt test, runner QA và script kịch bản lỗi
 
-Dự án có hai lớp kiểm thử bổ sung cho nhau:
+Dự án có ba lớp kiểm thử tự động bổ sung cho nhau (thêm kiểm thử âm tính làm tay, ghi trong `docs/bao_cao/thiet_ke_kiem_thu.md`):
 
 | Lớp | Chạy bằng | Khi nào | Đặc điểm |
 |---|---|---|---|
 | **dbt test** | `.\tasks.ps1 dbt-build` / `dbt-test` | Mỗi lần build model | Gắn với từng model (schema test + singular test trong `dbt/tests/`); build lỗi thì dừng |
 | **Runner QA** | `.\tasks.ps1 qa [suite]` | Sau khi pipeline chạy xong, trước khi dùng dữ liệu (Power BI) | Độc lập với dbt, chỉ đọc, kiểm tra xuyên tầng `raw → stage → dds → olap`, xuất báo cáo JSON + Markdown |
+| **Script kịch bản lỗi** | `docker compose exec -T mage python /home/src/tests/test_<tên>.py` | Khi sửa code nạp, dbt hoặc xuất Power BI | 4 script, 108 ca, chạy trên DuckDB tạm; xem mục "Script kịch bản lỗi" bên dưới |
 
 ## Runner QA (`tests/run_quality_tests.py`)
 
@@ -14,7 +15,7 @@ Chạy trong container Mage (có sẵn thư viện `duckdb` 1.5.x, cùng phiên 
 ```powershell
 .\tasks.ps1 qa                # smoke (mặc định)
 .\tasks.ps1 qa deep           # smoke + deep, bỏ qua các kiểm tra quét lớn (NOT RUN)
-.\tasks.ps1 qa full           # all + --include-large-scans: đầy đủ, ~30 s trên 24 tháng
+.\tasks.ps1 qa full           # all + --include-large-scans: đầy đủ, ~5-7 phút trên 24 tháng
 
 # Lệnh gốc, có thêm lựa chọn phạm vi (raw | stage | dimension | fact | olap)
 docker compose exec -T mage python /home/src/tests/run_quality_tests.py --suite deep --scope fact
@@ -82,6 +83,16 @@ Một tầng chỉ chạy deep khi các bảng của nó (và tầng phụ thu�
 
 **Vì sao thêm tổng bình phương (#33).** Chỉ so số dòng, min, max và tổng thì một dòng trùng có thể bù đúng một dòng mất. Ví dụ nạp trùng dòng 12 và 18 nhưng mất dòng 10 và 20: số dòng, min, max, tổng (30 = 30) đều không đổi, kiểm tra cũ vẫn PASS. Tổng bình phương thì đổi (100 + 400 = 500 so với 144 + 324 = 468). Kiểm tra này rẻ (dưới 2 giây trên ~90 triệu dòng) nên chạy ở mọi suite. Kiểm tra tuyệt đối bằng đếm distinct (`RAW-DUP-02`, `FACT-DUP-01`) tốn vài chục giây nên chỉ chạy với `qa full`. Phép chia dùng `//` (chia nguyên, HUGEINT): phép `/` của DuckDB trả DOUBLE và mất chính xác khi tổng bình phương vượt 2^53.
 
+### Chạy lại 16/12/2026 để kiểm tra mục 9 của báo cáo
+
+Chạy lại toàn bộ trên cùng kho (dbt-core 1.12.8, duckdb 1.5.6), không đổi code dbt, Mage hay QA:
+
+- `dbt build --full-refresh`: **151/151 PASS**, thành phần giống lượt 06/12; 1.434 s.
+- `qa full` (log `run_20261216T134243Z`, không commit): **57 PASS, 0 FAIL, 1 NOT APPLICABLE**. Cả 58 kiểm tra có cùng trạng thái và cùng giá trị "Thực tế" với `run_20261206T144013Z`, trừ kích thước file kho (8,55 → 8,94 GB, do full-refresh làm file lớn thêm). Tổng 384 s; lâu nhất `RAW-DUP-02` 164 s, `FACT-DUP-01` 69 s, `STG-VAL-01` 62 s.
+- 4 script kịch bản lỗi: 20/20, 49/49, 19/19, 20/20 PASS.
+
+Kết luận: kết quả tái lập được; chỉ thời gian chạy khác vì phụ thuộc máy, nên báo cáo giữ số liệu của lượt 06/12.
+
 ### Kết quả 06/12/2026 sau #19, #27, #32, #35, #38
 
 - `dbt build --full-refresh`: **151/151 PASS** (17 model, 3 seed, 1 snapshot, 7 unit test, 123 data test), 1.106 s.
@@ -120,7 +131,7 @@ Một tầng chỉ chạy deep khi các bảng của nó (và tầng phụ thu�
 ### Kết quả 18/11/2026 (24 tháng, ~90 triệu dòng)
 
 - `.\tasks.ps1 qa full`: **53 PASS, 0 FAIL, 1 NOT APPLICABLE** (`PF-COMPOSE-01` trong container), ~32 s. Kiểm tra lâu nhất: `STG-VAL-01` ~15 s.
-- **Kiểm thử âm tính:** bản sao chỉ có 2 tháng, cố ý nạp trùng 10 dòng file 2024-01 và xóa 1 dòng file 2024-02 → `RAW-DUP-01` FAIL đúng 2 file, `RAW-REC-03` FAIL, mã thoát 1. (`RAW-CMP-01` cũng FAIL vì bảng thử tạo bằng `CREATE TABLE AS` không giữ ràng buộc NOT NULL: đúng hành vi.)
+- **Kiểm thử âm tính:** bản sao chỉ có 2 tháng, cố ý nạp trùng 10 dòng file 2024-01 và xóa 1 dòng file 2024-02 → `RAW-DUP-01` FAIL đúng 2 file, `RAW-REC-03` FAIL, mã thoát 1 (lúc này chưa có `RAW-DUP-02`, thêm ngày 04/12/2026 ở #33). (`RAW-CMP-01` cũng FAIL vì bảng thử tạo bằng `CREATE TABLE AS` không giữ ràng buộc NOT NULL: đúng hành vi.)
 - Bản mẫu được commit: `docs/test_plans_and_logs/runs/run_20261118T115030Z.*`.
 
 ## dbt test
@@ -129,11 +140,30 @@ Một tầng chỉ chạy deep khi các bảng của nó (và tầng phụ thu�
 |---|---|---|
 | Staging | `models/staging/schema.yml`, `tests/staging/` | NOT NULL kiểm toán, khóa Zone, `relationships` (warn), số dòng khớp raw, `source_row_number` liên tục (min, max, tổng, tổng bình phương) |
 | Dimension | `models/dds/dimensions/schema.yml`, `tests/dimensions/` | SK unique/not null, dòng Unknown, SCD2 hợp lệ (`assert_dim_location_scd2_valid`) |
-| Fact | `models/dds/facts/schema.yml`, `tests/facts/` | NOT NULL, `relationships` 7 khóa, số dòng theo file khớp staging |
+| Fact | `models/dds/facts/schema.yml`, `tests/facts/` | NOT NULL, `relationships` đủ 11 khóa (#34), số dòng theo file khớp staging |
 | OLAP | `models/olap_marts/schema.yml`, `tests/olap/` | NOT NULL, `accepted_values`, tháng KPI duy nhất, tổng mart khớp Fact, vận tốc tổng thể B1 trong ngưỡng |
 | Rule chất lượng | `seeds/schema.yml`, `models/dq/schema.yml`, `tests/dq/` | Seed `dq_rules` (khóa, `rule_type` hợp lệ); Rule có ngưỡng phải có giá trị dương; mỗi cờ staging có đúng một Rule; ngưỡng vận tốc khớp giữa staging và mart; tập Rule `EXCLUDE_FROM_FACT` khớp đúng các cờ mà `is_valid_for_fact` dùng (`assert_fact_exclusion_matches_rules`, #19) |
 | Cấu hình (#32, #35) | `seeds/schema.yml`, `tests/config/` | Seed `analysis_period` đúng 1 dòng, ngày 01, đầu ≤ cuối, `dim_date` phủ đúng kỳ (`assert_analysis_period_valid`); seed `raw_trip_column_mapping` khớp cột và kiểu của `raw.yellow_tripdata` thật (`assert_raw_mapping_matches_raw_table`) |
 | Unit test (#9) | `models/staging/schema.yml` (`unit_tests`) | `ut_stg_rule_thresholds_default`, `ut_stg_rule_thresholds_changed`: cùng 5 chuyến giả lập, ngưỡng mặc định và ngưỡng đã đổi, cờ phải đổi theo |
 | Unit test (#19, #27, #32) | `models/staging/schema.yml`, `models/dds/facts/schema.yml` | `ut_stg_null_and_negative_values`: NULL giá trị bắt buộc → DQ15, quãng đường âm → DQ16, số khách NULL/0/âm → DQ07, cờ không bao giờ NULL; `ut_stg_analysis_period_changed`: đổi kỳ trong seed giả lập thì cờ ngoài kỳ đổi theo; `ut_fact_passenger_negative`: số khách âm vào Fact thành 0, nhóm NONE |
+| Unit test (#30, #37) | `models/dds/facts/schema.yml` | `ut_fact_unknown_split`: mã NULL → −2 Missing code, mã âm → −3 Unmapped code, mã lạ → dòng Unmapped riêng; `ut_fact_distance_group_bounds`: đúng mốc 2 và 5 dặm vào nhóm 2–5 miles, 5,00005 vào Over 5 |
+
+Tổng cộng 7 unit test, 14 singular test (`dbt/tests/`) và 109 schema test (`schema.yml`).
 
 `dbt build` toàn bộ (18/11/2026): 98/98 PASS, ~3 phút 12 giây (gồm build lại Fact từ đầu).
+
+## Script kịch bản lỗi (`tests/test_*.py`)
+
+Mỗi script tự tạo DuckDB tạm, giả lập tình huống lỗi rồi kiểm tra hệ thống phản ứng đúng; không sửa kho thật. Chạy trong container, kết quả đúng là dòng cuối `=== x/x PASS` (các dòng `[FAILED]` in ra giữa chừng là lỗi cố ý tạo):
+
+| Script | Vấn đề | Số ca |
+|---|---|---:|
+| `test_project_config.py` | #32 kỳ phân tích, #35 mapping cột đọc từ CSV | 20 |
+| `test_ingest_edge_cases.py` | #18, #24, #25, #26: tên file/tháng sai, lỗi giữa transaction, nạp lại sau lỗi, TLC đổi phiên bản, CSV khu vực hỏng | 49 |
+| `test_dbt_scenarios.py` | #4, #34: nạp lại file 0 dòng hợp lệ, xóa file khỏi raw, đổi tên khu vực (SCD2) | 19 |
+| `test_export_bi.py` | #17, #21: xuất Power BI cả bộ hoặc không gì cả, đóng gói zip (đọc kho thật ở chế độ chỉ đọc) | 20 |
+
+```powershell
+# thay tên file cho từng script; test_export_bi.py không chạy cùng lúc với pipeline hoặc dbt
+docker compose exec -T mage python /home/src/tests/test_dbt_scenarios.py
+```

@@ -48,15 +48,21 @@ Mở Docker Desktop, đợi biểu tượng chuyển sang **Engine running**.
 
 Lần đầu mất vài phút để build image. Xong thì mở <http://localhost:6789> để vào giao diện Mage.
 
+> Nếu máy **đã có image** `nyc-taxi-mage` (đã từng chạy `up`) mà lệnh đứng rất lâu ở bước build không in gì, thường là Docker đang tải lại image gốc của Mage (vài GB). Khi `requirements.txt`, `requirements-dbt.txt` và `Dockerfile` không đổi thì không cần build lại: bấm `Ctrl + C`, rồi khởi động bằng image có sẵn:
+>
+> ```powershell
+> docker compose up -d --no-build
+> ```
+
 ## 5. Chạy toàn bộ pipeline
 
 ```powershell
 .\tasks.ps1 e2e
 ```
 
-Lần đầu sẽ tải 24 file dữ liệu và build kho, mất khá lâu. Đợi đến khi lệnh kết thúc.
+Lần đầu sẽ tải 24 file dữ liệu và build kho, mất khá lâu. Những lần sau, khi không có tháng mới, mất khoảng 10 phút (dbt dựng lại staging, Dimension, mart và chạy test). Đợi đến khi lệnh kết thúc.
 
-> Nếu sau bước 4 pipeline đã **tự chạy** (lượt theo lịch hằng tháng) thì **không** chạy `e2e` nữa, chỉ đợi nó xong.
+> Nếu sau bước 4 pipeline đã **tự chạy** thì **không** chạy `e2e` nữa, chỉ đợi nó xong. Trường hợp này xảy ra khi lượt theo lịch hằng tháng (03:00 ngày 2) bị lỡ vì máy tắt: Mage chạy bù lượt đó ngay khi container khởi động.
 > Xem tại <http://localhost:6789> > **Pipelines** > `nyc_taxi_e2e` > **Runs**, hoặc xem log:
 >
 > ```powershell
@@ -85,17 +91,39 @@ Kiểm thử nhanh, khoảng vài giây:
 .\tasks.ps1 qa smoke
 ```
 
-Kiểm thử đầy đủ, khoảng 2–3 phút. Nên chạy trước khi nộp bài hoặc chụp số liệu:
+Kiểm thử đầy đủ, khoảng 5–7 phút. Nên chạy trước khi nộp bài hoặc chụp số liệu:
 
 ```powershell
 .\tasks.ps1 qa full
 ```
+
+Kết quả đúng: `PASS=57, FAIL=0, BLOCKED=0, NOT RUN=0, NOT APPLICABLE=1` (`PF-COMPOSE-01` luôn là NOT APPLICABLE khi chạy trong container).
 
 Chạy dbt test (kiểm thử của từng model):
 
 ```powershell
 .\tasks.ps1 dbt-test
 ```
+
+Chạy 4 script kịch bản lỗi. Các script dùng DuckDB tạm, không sửa kho thật; `test_export_bi.py` chỉ đọc kho thật nên không chạy cùng lúc với pipeline hoặc dbt. Kết quả đúng ghi ở cuối mỗi lệnh:
+
+```powershell
+docker compose exec -T mage python /home/src/tests/test_project_config.py      # 20/20 PASS, vài giây
+```
+
+```powershell
+docker compose exec -T mage python /home/src/tests/test_ingest_edge_cases.py   # 49/49 PASS
+```
+
+```powershell
+docker compose exec -T mage python /home/src/tests/test_dbt_scenarios.py       # 19/19 PASS, 1-2 phút
+```
+
+```powershell
+docker compose exec -T mage python /home/src/tests/test_export_bi.py           # 20/20 PASS
+```
+
+Các dòng `[FAILED]` in ra trong lúc chạy là lỗi **cố ý tạo ra** để kiểm tra; chỉ cần xem dòng cuối `=== x/x PASS`.
 
 Kết quả QA in ra màn hình và được lưu ở `docs\test_plans_and_logs\runs\run_<thời điểm>.md`. Mở file `.md` mới nhất để xem chi tiết từng kiểm tra (cột **Bắt buộc**, **Trạng thái**, **Thực tế**):
 
@@ -115,11 +143,19 @@ Trong pipeline `e2e`, bước QA chạy tự động trước khi xuất dữ li
 
 ## 8. Mở dashboard Power BI
 
-1. Mở file `powerbi\dashboard\NYC_Taxi_Dashboard.pbit`.
+Power BI đọc các file Parquet trong `data\bi\`. Bước `e2e` (bước 5) đã tự xuất các file này; nếu chỉ chạy dbt bằng tay thì xuất lại trước:
+
+```powershell
+.\tasks.ps1 export-bi
+```
+
+1. Mở file `powerbi\dashboard\NYC_Taxi_Dashboard.pbit` (template chính thức).
 2. Ô `RepoFolder` nhập đường dẫn thư mục dự án, ví dụ `D:\NYC_TAXI` (không có `\` ở cuối).
 3. Bấm **Load**.
 
-Sau mỗi lần chạy lại pipeline: trong Power BI bấm **Home > Refresh**.
+Bản đồ cần file `powerbi\map_shapes\taxi_zone_centroids.csv` (có sẵn trong repo); nếu thiếu thì chạy `.\tasks.ps1 build-map`.
+
+Sau mỗi lần chạy lại pipeline: trong Power BI bấm **Home > Refresh**. Không refresh trong lúc `export-bi` đang chạy. Chi tiết: [docs/guides/powerbi.md](docs/guides/powerbi.md).
 
 ## 9. Tắt container
 
@@ -143,7 +179,7 @@ Sau mỗi lần chạy lại pipeline: trong Power BI bấm **Home > Refresh**.
 .\tasks.ps1 status
 ```
 
-**Sau khi pull code có sửa Dimension, Fact, bảng Rule (`dbt/seeds/dq_rules.csv`) hoặc kỳ phân tích (`dbt/seeds/analysis_period.csv`):** `e2e` không đủ. Fact là bảng incremental, chỉ nạp lô dữ liệu mới, nên khóa và cờ của các dòng cũ không đổi theo, và không test nào báo lỗi. Dựng lại Fact và các mart (khoảng 40 phút), rồi chạy lại `e2e` để xuất Power BI:
+**Sau khi pull code có sửa Dimension, Fact, bảng Rule (`dbt/seeds/dq_rules.csv`) hoặc kỳ phân tích (`dbt/seeds/analysis_period.csv`):** `e2e` không đủ. Fact là bảng incremental, chỉ nạp lô dữ liệu mới, nên khóa và cờ của các dòng cũ không đổi theo, và không test nào báo lỗi. Dựng lại Fact và các mart (khoảng 20–25 phút; lệnh này chạy luôn toàn bộ dbt test, kết quả đúng là `PASS=151`), rồi chạy lại `e2e` để xuất Power BI:
 
 ```powershell
 docker compose exec -T -w /home/src/dbt mage /opt/dbt/bin/dbt build --full-refresh --profiles-dir /home/src/dbt
@@ -169,6 +205,8 @@ docker compose exec -T -w /home/src/dbt mage /opt/dbt/bin/dbt build --full-refre
 | Kiểm thử nhanh | `.\tasks.ps1 qa smoke` |
 | Kiểm thử đầy đủ | `.\tasks.ps1 qa full` |
 | Kiểm thử riêng một tầng (`raw`, `stage`, `dimension`, `fact`, `olap`) | `docker compose exec -T mage python /home/src/tests/run_quality_tests.py --suite deep --scope fact` |
+| Chạy 4 script kịch bản lỗi | Xem bước 7 |
+| Chạy truy vấn OLAP của báo cáo | `Get-Content -Raw -Encoding utf8 sql\olap\olap_queries.sql \| docker compose exec -T mage python /home/src/sql/run_sql.py` |
 | Xuất dữ liệu cho Power BI | `.\tasks.ps1 export-bi` |
 | Truy vấn DuckDB | `.\tasks.ps1 sql "show all tables"` |
 | Xem dòng trùng của một tháng (#38) | `.\tasks.ps1 profile 10_profile_duplicates.sql 2024-03` |
@@ -182,6 +220,8 @@ docker compose exec -T -w /home/src/dbt mage /opt/dbt/bin/dbt build --full-refre
 |---|---|
 | `failed to connect to the docker API` | Mở Docker Desktop, đợi chạy xong rồi chạy lại lệnh |
 | `container name "/nyc-mage" is already in use` | `docker rm -f nyc-mage` rồi `.\tasks.ps1 up` |
+| `.\tasks.ps1 up` đứng lâu ở bước build | Xem ghi chú ở bước 4: `Ctrl + C`, rồi `docker compose up -d --no-build` |
+| `Cwd must be an absolute path` khi chạy lệnh `docker compose exec -w /home/src/dbt ...` | Lệnh đang chạy trong Git Bash, nó đổi `/home/src/...` thành đường dẫn Windows. Chạy trong PowerShell |
 | `running scripts is disabled on this system` | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` rồi chạy lại |
 | File DuckDB bị khóa (`Could not set lock`) | Pipeline đang chạy (xem bước 5) hoặc DBeaver đang mở file `.duckdb`: đợi pipeline xong / đóng DBeaver rồi chạy lại |
 | Container bị tắt giữa chừng (`Exited (137)`) | Tắt bớt ứng dụng/container khác cho đủ RAM, rồi `.\tasks.ps1 up` và `.\tasks.ps1 e2e` |

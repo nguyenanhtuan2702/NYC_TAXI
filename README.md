@@ -10,8 +10,10 @@ Repository: <https://github.com/nguyenanhtuan2702/NYC_TAXI>. Hướng dẫn ch�
 TLC Parquet (theo tháng) + Taxi Zone Lookup (CSV)
         │  Mage: tải file, kiểm tra schema, nạp mỗi file trong một transaction
         ▼
-DuckDB  raw.yellow_tripdata, raw.taxi_zone_lookup, control.etl_control
+DuckDB  raw.yellow_tripdata, raw.taxi_zone_lookup, control.etl_control, control.source_file_meta
         │  dbt (dbt-duckdb)
+        ├─► dq.*, control.* seed cấu hình: bảng Rule DQ01–DQ16 (dq), kỳ phân tích và mapping cột (control);
+        │                   dq.dq_rule_violations thống kê vi phạm theo Rule × tháng
         ├─► stage.*        view: đặt tên, cột dẫn xuất, cờ chất lượng is_*
         ├─► snapshots.*    SCD Type 2 cho Taxi Zone
         ├─► dds.dim* (8) + dds.facttaxitrip      Star Schema, Fact incremental
@@ -21,7 +23,7 @@ DuckDB  raw.yellow_tripdata, raw.taxi_zone_lookup, control.etl_control
 data/bi/*.parquet  ──►  Power BI (dashboard 7 trang)
 ```
 
-Repository có cấu hình Mage trigger `monthly_e2e` ở trạng thái `active` trong `mage/pipelines/nyc_taxi_e2e/triggers.yaml`, lịch 03:00 ngày 2 hằng tháng (giờ Việt Nam), kèm retry, timeout và callback cảnh báo. Đây là cấu hình trong checkout, không chứng minh Mage đang chạy; lịch chỉ thực thi khi Docker và Mage hoạt động vào thời điểm đã hẹn. Checkout hiện không có `.github/workflows/`, vì vậy không có GitHub Actions CI workflow được cấu hình.
+Repository có cấu hình Mage trigger `monthly_e2e` ở trạng thái `active` trong `mage/pipelines/nyc_taxi_e2e/triggers.yaml`, lịch 03:00 ngày 2 hằng tháng (giờ Việt Nam), kèm retry, timeout và callback cảnh báo. Đây là cấu hình trong checkout, không chứng minh Mage đang chạy; lịch chỉ thực thi khi Docker và Mage hoạt động. Nếu đúng giờ hẹn máy đang tắt, Mage tạo lượt bù khi container khởi động lại (lượt của 01/12/2026 đã chạy bù lúc bật container ngày 04/12/2026). Checkout hiện không có `.github/workflows/`, vì vậy không có GitHub Actions CI workflow được cấu hình.
 
 | Thành phần | Công nghệ | Vai trò |
 |---|---|---|
@@ -39,9 +41,13 @@ Repository có cấu hình Mage trigger `monthly_e2e` ở trạng thái `active`
 | Dòng `raw` (24 tháng) | 89.892.322 |
 | Dòng Fact hợp lệ | 85.745.246 (95,39%) |
 | Khóa Unknown (`-1`) trong Fact | 0 |
-| `dbt build` | Lượt gần nhất (`run_results.json`, 12/12/2026): 17 model + 3 seed + 1 snapshot SUCCESS; 123 test + 7 unit test PASS |
-| Runner QA `all` | 57 PASS, 0 FAIL, 0 BLOCKED (bản ghi ngày 12/12/2026) |
-| Pipeline `nyc_taxi_e2e` khi không có tháng mới | khoảng 140 giây |
+| Doanh thu trong Fact, khớp ở cả 5 mart | 2.475.529.050,41 USD |
+| `dbt build --full-refresh` | 151/151 PASS: 17 model, 3 seed, 1 snapshot, 123 data test (109 schema + 14 singular), 7 unit test |
+| Runner QA `full` | 57 PASS, 0 FAIL, 0 BLOCKED, 1 NOT APPLICABLE (`PF-COMPOSE-01`); log [`run_20261206T144013Z.md`](docs/test_plans_and_logs/runs/run_20261206T144013Z.md) |
+| 4 script kịch bản lỗi | 108/108 PASS (20 + 49 + 19 + 20) |
+| Pipeline `nyc_taxi_e2e` khi không có tháng mới | khoảng 10 phút (dbt dựng lại staging, Dimension, mart và chạy test); 2–3 phút nếu giới hạn `dbt_select` |
+
+Số liệu trên lấy theo lượt nghiệm thu ngày 06/12/2026, cũng là lượt báo cáo trích dẫn. Lượt chạy lại ngày 16/12/2026 trên cùng kho cho kết quả và số liệu giống hệt; chỉ thời gian chạy khác vì phụ thuộc máy (dbt build 1.106 s → 1.434 s, QA full 305 s → 384 s).
 
 ## Yêu cầu
 
@@ -72,14 +78,24 @@ Trước khi refresh, chạy `.\tasks.ps1 export-bi` để tạo các file Parqu
 | Lệnh | Việc làm |
 |---|---|
 | `.\tasks.ps1 help` | Danh sách đầy đủ |
-| `.\tasks.ps1 up` / `down` / `logs` | Quản lý container |
+| `.\tasks.ps1 up` / `down` / `ps` / `logs` / `shell` | Quản lý container |
 | `.\tasks.ps1 e2e ['{"file_name": "..."}']` | Pipeline end-to-end qua scheduler Mage (có retry, cảnh báo) |
+| `.\tasks.ps1 e2e-direct` | Chạy thẳng bằng `mage run` (không retry, không cảnh báo) |
+| `.\tasks.ps1 status` | Lần chạy thành công gần nhất, cảnh báo lỗi gần đây |
+| `.\tasks.ps1 download-raw` | Tải trước 24 file Parquet (tùy chọn, pipeline tự tải) |
 | `.\tasks.ps1 ingest-zones`, `.\tasks.ps1 ingest [file \| ALL \| JSON]` | Chỉ nạp dữ liệu vào `raw` |
-| `.\tasks.ps1 dbt-build [selector]` | `dbt build` trong container, vd `dbt-build fact_taxi_trips` |
+| `.\tasks.ps1 dbt-build [selector]`, `dbt-test [selector]` | `dbt build` / `dbt test` trong container, vd `dbt-build fact_taxi_trips` |
 | `.\tasks.ps1 qa [smoke\|deep\|all\|full]` | Runner QA chỉ đọc |
-| `.\tasks.ps1 export-bi` | Xuất OLAP mart + Dimension ra `data/bi/*.parquet` |
+| `.\tasks.ps1 export-bi`, `build-map` | Xuất OLAP mart + Dimension ra `data/bi/*.parquet`; dựng lại file bản đồ |
 | `.\tasks.ps1 sql "<câu SQL>"` | Truy vấn DuckDB chỉ đọc |
-| `.\tasks.ps1 profile <file.sql>` | Chạy truy vấn profiling trong `sql/profiling/` |
+| `.\tasks.ps1 profile <file.sql> [YYYY-MM]` | Chạy truy vấn profiling trong `sql/profiling/` |
+| `.\tasks.ps1 prune-branches` | Xóa nhánh local đã bị xóa trên remote |
+
+Dựng lại Fact và mart (sau khi đổi Dimension, bảng Rule hoặc kỳ phân tích) không có lệnh tắt, dùng lệnh gốc:
+
+```powershell
+docker compose exec -T -w /home/src/dbt mage /opt/dbt/bin/dbt build --full-refresh --profiles-dir /home/src/dbt
+```
 
 DuckDB chỉ cho một tiến trình ghi: không chạy pipeline Mage và `dbt build` cùng lúc, đóng Power BI/DBeaver nếu chúng đang mở file `.duckdb`.
 
@@ -92,10 +108,12 @@ DuckDB chỉ cho một tiến trình ghi: không chạy pipeline Mage và `dbt b
 | Dimension (gồm SCD2 cho Location) | [docs/guides/dimension.md](docs/guides/dimension.md) |
 | Fact | [docs/guides/fact.md](docs/guides/fact.md) |
 | OLAP mart | [docs/guides/olap.md](docs/guides/olap.md) |
-| Kiểm thử (dbt test, runner QA) | [docs/guides/testing.md](docs/guides/testing.md) |
+| Kiểm thử (dbt test, runner QA, script kịch bản lỗi) | [docs/guides/testing.md](docs/guides/testing.md) |
 | Pipeline end-to-end, lịch, cảnh báo | [docs/guides/pipeline.md](docs/guides/pipeline.md) |
 | Power BI | [docs/guides/powerbi.md](docs/guides/powerbi.md) |
+| Truy vấn OLAP của báo cáo (A1–A8, B1–B5) | [sql/olap/olap_queries.sql](sql/olap/olap_queries.sql) |
 | Mô hình dữ liệu (business event, Star Schema, câu hỏi phân tích) | [docs/data_modeling/modeling.pdf](docs/data_modeling/modeling.pdf) |
+| Tài liệu cho báo cáo: khảo sát dữ liệu, metadata, thiết kế kiểm thử | [docs/bao_cao/](docs/bao_cao/) |
 
 ## Cấu trúc repository
 
@@ -112,10 +130,12 @@ DuckDB chỉ cho một tiến trình ghi: không chạy pipeline Mage và `dbt b
 ├── dbt/                      # models/{staging,dds,olap_marts}, snapshots/, macros/, tests/
 ├── sql/
 │   ├── ddl/                  # DDL raw/control (block nạp tự chạy)
-│   └── profiling/            # truy vấn đo lỗi dữ liệu nguồn
-├── tests/run_quality_tests.py
+│   ├── profiling/            # truy vấn đo lỗi dữ liệu nguồn
+│   ├── olap/olap_queries.sql # truy vấn OLAP của báo cáo
+│   └── run_sql.py            # chạy SQL chỉ đọc (dùng cho tasks.ps1 sql/profile)
+├── tests/                    # run_quality_tests.py (runner QA) + 4 script kịch bản lỗi test_*.py
 ├── powerbi/                  # scripts/, queries/ (Power Query), dax/, map_shapes/, theme/, dashboard/*.pbit
-└── docs/                     # guides/, data_modeling/, test_plans_and_logs/
+└── docs/                     # guides/, bao_cao/, data_modeling/, test_plans_and_logs/
 ```
 
 Không commit: `data/raw`, `data/warehouse`, `data/bi`, `.env`, file `.pbix` (khoảng 125 MB, có dữ liệu) và project PBIP/PBIR trung gian. PBIT template chính thức được lưu tại `powerbi/dashboard/NYC_Taxi_Dashboard.pbit`.

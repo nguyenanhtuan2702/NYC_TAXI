@@ -56,7 +56,7 @@ Trigger `monthly_e2e` lưu trong `mage/pipelines/nyc_taxi_e2e/triggers.yaml` (Ma
 |---|---|---|
 | `schedule_interval` | `0 20 1 * *` | Cron theo **UTC**: 20:00 UTC ngày 1 = **03:00 sáng ngày 2** giờ Việt Nam. Hằng tháng vì TLC phát hành dữ liệu theo tháng |
 | `skip_if_previous_running` | `true` | Không chạy chồng hai lượt (DuckDB chỉ cho một tiến trình ghi) |
-| `timeout` / `timeout_status` | `7200` / `failed` | Lượt chạy quá 2 giờ (bình thường khoảng 2 phút) bị đánh dấu FAILED |
+| `timeout` / `timeout_status` | `7200` / `failed` | Lượt chạy quá 2 giờ bị đánh dấu FAILED. Bình thường, khi không có tháng mới, một lượt mất khoảng 10 phút (lượt 04/12/2026: 631 s); giới hạn `dbt_select` thì 2–3 phút |
 | `variables` | như bảng trên | |
 
 **Retry:** các block `export_zone_lookup`, `load_trips_to_raw`, `run_dbt_build`, `export_powerbi` thử lại tối đa 2 lần, chờ từ 60 giây và tăng dần, tổng chờ không quá 10 phút (`retry_config` trong `metadata.yaml`). Mục đích là vượt qua lỗi tạm thời như mất mạng hay file DuckDB đang bị khóa. Block QA không retry vì kết quả của nó cố định. Retry, callback cảnh báo và timeout chỉ có trong lượt chạy qua scheduler: lượt theo lịch và `.\tasks.ps1 e2e` (trigger API `manual_e2e`, tạo bằng `mage/utils/trigger_run.py`). `.\tasks.ps1 e2e-direct` chạy thẳng bằng `mage run`: mỗi block một lần, không gửi cảnh báo.
@@ -79,8 +79,12 @@ Trigger `monthly_e2e` lưu trong `mage/pipelines/nyc_taxi_e2e/triggers.yaml` (Ma
 - **Schema drift:** file nguồn thiếu một cột bắt buộc, ví dụ TLC đổi tên `tip_amount`, thì lần nạp file đó **FAILED** kèm danh sách cột hiện có. Trước đây cột thiếu bị nạp thành NULL, rồi Fact `COALESCE` thành 0 mà không ai biết. Chỉ `cbd_congestion_fee` được phép thiếu ở các file trước 2025-01. Cột lạ chỉ in `[SCHEMA WARN]`, không nạp.
 - **TLC phát hành lại file:** mỗi lượt `ALL`, với file đã SUCCESS, pipeline gửi `HEAD` lên TLC rồi so ETag (hoặc kích thước) với `control.source_file_meta`. Khác nhau thì in `[SOURCE UPDATED]`, tải lại và nạp lại. Fact delete+insert theo file nên không bị trùng.
   - Các file nạp trước khi có cơ chế này được ghi mốc ở lượt đầu: kích thước file local bằng Content-Length thì coi là cùng phiên bản.
-  - Mất mạng thì chỉ cảnh báo `[SOURCE CHECK WARN]` và bỏ qua bước so sánh.
-- **Fact dọn file đã bị xóa khỏi `raw`:** `pre_hook` của `fact_taxi_trips` xóa các `sourcefilename` không còn trong `raw.yellow_tripdata`, mất khoảng 0,5 giây. Trường hợp hiếm còn lại là nạp lại một file mà mọi dòng đều không hợp lệ: test `assert_fact_matches_staging` sẽ FAIL và chặn pipeline. Sửa bằng `.\tasks.ps1 dbt-build "fact_taxi_trips+ --full-refresh"` hoặc `dbt build --full-refresh -s fact_taxi_trips+`.
+  - Mất mạng hoặc `HEAD` lỗi thì in `[UNVERIFIED]`, giữ bản đã nạp và liệt kê file đó riêng trong dòng tổng kết ("chưa xác minh nguồn"); không coi là "nguồn không đổi" (xem `ingestion.md`).
+- **Fact dọn file đã bị xóa khỏi `raw`:** `pre_hook` của `fact_taxi_trips` xóa các `sourcefilename` không còn trong `raw.yellow_tripdata`, mất khoảng 0,5 giây. Trường hợp hiếm còn lại là nạp lại một file mà mọi dòng đều không hợp lệ: test `assert_fact_matches_staging` sẽ FAIL và chặn pipeline. Sửa bằng lệnh (chạy trong PowerShell; `tasks.ps1 dbt-build` không nhận `--full-refresh`):
+
+  ```powershell
+  docker compose exec -T -w /home/src/dbt mage /opt/dbt/bin/dbt build --full-refresh --select fact_taxi_trips+ --profiles-dir /home/src/dbt
+  ```
 
 ## Bảo mật
 
@@ -91,8 +95,8 @@ Trigger `monthly_e2e` lưu trong `mage/pipelines/nyc_taxi_e2e/triggers.yaml` (Ma
 Xem hoặc tạm dừng trigger: giao diện Mage > `nyc_taxi_e2e` > **Triggers** (hoặc sửa `status: inactive` trong `triggers.yaml` rồi khởi động lại container).
 
 **Điều kiện để lịch chạy được:**
-- Docker Desktop và container `nyc-mage` phải đang chạy vào giờ đã hẹn. Container có `restart: unless-stopped`, nên tự lên lại khi Docker Desktop khởi động. Bật *Start Docker Desktop when you sign in* trong Docker Desktop để không phải mở tay.
-- Máy tắt hoặc ngủ đúng giờ hẹn thì lượt đó **không được chạy bù**; chạy tay bằng `.\tasks.ps1 e2e`.
+- Docker Desktop và container `nyc-mage` phải đang chạy thì lượt mới chạy đúng giờ hẹn. Container có `restart: unless-stopped`, nên tự lên lại khi Docker Desktop khởi động. Bật *Start Docker Desktop when you sign in* trong Docker Desktop để không phải mở tay.
+- Máy tắt hoặc ngủ đúng giờ hẹn thì Mage **tạo lượt bù** cho kỳ đã lỡ khi container khởi động lại (lượt của 01/12/2026 được tạo và chạy lúc bật container ngày 04/12/2026). Vì vậy ngay sau `.\tasks.ps1 up` có thể đã có một lượt đang chạy: xem tab **Runs** trước khi chạy `.\tasks.ps1 e2e` (DuckDB chỉ cho một tiến trình ghi).
 - Không mở file DuckDB để ghi (DBeaver, `dbt` chạy tay) vào giờ hẹn. Power BI không ảnh hưởng vì đọc Parquet.
 
 **Phạm vi dữ liệu:** ingestion, staging và Fact giới hạn chuyến đi 2024–2025. Khi tất cả 24 tháng đã nạp, mỗi lượt theo lịch bỏ qua bước nạp, build lại staging/Dimension/mart, chạy test, QA và xuất lại Parquet. Muốn nạp tháng mới (2026 trở đi): sửa **một chỗ** là `dbt/seeds/analysis_period.csv` (#32). Bộ nạp, staging, `dim_date`, runner QA và script tải đều đọc file này; sau đó chạy `dbt build --full-refresh` rồi `.\tasks.ps1 e2e`.
