@@ -18,7 +18,7 @@ Kho có ba nhóm metadata:
 |---|---|---|---|---:|---|---|
 | Source → Staging | `raw` | `yellow_tripdata` | table | 89.892.322 | một chuyến trong file nguồn | Mage (`load_trips_to_raw.py`) |
 | | `raw` | `taxi_zone_lookup` | table | 265 | một khu vực | Mage (`export_zone_lookup.py`) |
-| | `control` | `etl_control` | table | 27 | một lần nạp một file | Mage |
+| | `control` | `etl_control` | table | 28 | một lần nạp một file | Mage |
 | | `control` | `source_file_meta` | table | 24 | một file nguồn TLC | Mage |
 | | `control` | `analysis_period` | table (seed) | 1 | cấu hình kỳ phân tích | dbt seed (`dbt/seeds/analysis_period.csv`, #32) |
 | | `control` | `raw_trip_column_mapping` | table (seed) | 20 | một cột của `raw.yellow_tripdata` | dbt seed (`dbt/seeds/raw_trip_column_mapping.csv`, #35) |
@@ -234,7 +234,7 @@ Mỗi lần nạp một file (Zone Lookup hoặc một tháng chuyến đi) ghi 
 | `error_message` | VARCHAR | Thông báo lỗi khi `FAILED` (vd schema drift: file thiếu cột bắt buộc) |
 | `started_at`, `finished_at` | TIMESTAMP | Thời gian bắt đầu, kết thúc |
 
-Dùng để: chọn tháng cần nạp (bỏ qua tháng đã `SUCCESS`), tính LSET (tháng cuối của dãy tháng liên tục đã nạp), đối chiếu số dòng (QA `RAW-REC-01`, `RAW-REC-02`, `RAW-REC-03`). Ngày 06/12/2026: 27 dòng, 27 `SUCCESS` (24 file chuyến đi, 3 lần nạp Zone Lookup).
+Dùng để: chọn tháng cần nạp (bỏ qua tháng đã `SUCCESS`), tính LSET (tháng cuối của dãy tháng liên tục đã nạp), đối chiếu số dòng (QA `RAW-REC-01`, `RAW-REC-02`, `RAW-REC-03`). Ngày 06/12/2026: 28 dòng, 28 `SUCCESS` (24 file chuyến đi, 4 lần nạp Zone Lookup).
 
 ### 3.2. `control.source_file_meta`: phiên bản file nguồn
 
