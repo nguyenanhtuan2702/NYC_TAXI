@@ -1,6 +1,6 @@
 # Dimension (DDS)
 
-8 bảng Dimension của Star Schema, build bằng dbt-duckdb trong schema `dds` của file DuckDB. Model ở `dbt/models/dds/dimensions/`, đọc staging qua `ref()` (xem [staging.md](staging.md)). Thiết kế theo `docs/data_modeling/modeling.pdf`.
+8 bảng Dimension của Star Schema, build bằng dbt-duckdb trong schema `dds` của file DuckDB. Model ở `dbt/models/dds/dimensions/`, đọc staging qua `ref()` (xem [staging.md](staging.md)). Thiết kế theo mục 3.3 của báo cáo.
 
 ## Chạy
 

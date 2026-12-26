@@ -1,6 +1,6 @@
 # OLAP mart (schema `olap`)
 
-Các bảng tổng hợp từ `dds.facttaxitrip` cho Power BI, xây bằng dbt (`dbt/models/olap_marts/`, materialized `table`). Mỗi mart phục vụ nhiều câu hỏi trong `docs/data_modeling/modeling.pdf` (mục 6), thay vì mỗi câu một bảng: ít logic trùng lặp, Power BI vẫn slice/dice tự do trong từng mart.
+Các bảng tổng hợp từ `dds.facttaxitrip` cho Power BI, xây bằng dbt (`dbt/models/olap_marts/`, materialized `table`). Mỗi mart phục vụ nhiều câu hỏi phân tích (A1–A8, B1–B5), thay vì mỗi câu một bảng: ít logic trùng lặp, Power BI vẫn slice/dice tự do trong từng mart.
 
 ## Các mart
 
@@ -35,7 +35,7 @@ Mart dùng thuộc tính Dimension **tại thời điểm chuyến đi** (DimLoc
 
 ## Measure
 
-Mọi mart (trừ `mart_hourly_activity`, chỉ có chuyến, hành khách, doanh thu) có cùng bộ cột từ macro `dbt/macros/olap_trip_measures.sql`. Mart **chỉ lưu các tổng cộng dồn được**, đúng phần "Measures bổ sung" của modeling.pdf; giá trị trung bình phải tính lại sau khi gộp nhóm, không lấy trung bình của trung bình.
+Mọi mart (trừ `mart_hourly_activity`, chỉ có chuyến, hành khách, doanh thu) có cùng bộ cột từ macro `dbt/macros/olap_trip_measures.sql`. Mart **chỉ lưu các tổng cộng dồn được**, đúng phần "Measures bổ sung" ở mục 3.4 của báo cáo; giá trị trung bình phải tính lại sau khi gộp nhóm, không lấy trung bình của trung bình.
 
 | Cột | Ý nghĩa |
 |---|---|
@@ -56,7 +56,7 @@ AvgRevenuePerTrip   = sum(total_revenue) / sum(total_trips)
 AvgPassengersPerTrip= sum(total_passengers) / sum(valid_passenger_trips)
 AvgDistancePerTrip  = sum(total_distance) / sum(valid_distance_trips)
 AvgTripDuration     = sum(total_duration_minutes) / sum(valid_duration_trips)
-AvgSpeed (từng chuyến, modeling.pdf trang 4) = sum(sum_trip_speed) / sum(valid_speed_trips)
+AvgSpeed (trung bình từng chuyến) = sum(sum_trip_speed) / sum(valid_speed_trips)
 OverallSpeed (B1, chỉ mart_trip_profile)     = sum(valid_speed_distance) / sum(valid_speed_hours)
 AvgTipRate (tổng thể, câu B1)                = sum(credit_tip_amount) / sum(credit_fare_amount)
 ```

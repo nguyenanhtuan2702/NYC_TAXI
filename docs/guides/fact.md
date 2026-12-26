@@ -3,7 +3,7 @@
 Tài liệu này mô tả chi tiết thiết kế, quy tắc làm sạch dữ liệu, quy trình ETL và kịch bản kiểm thử nghiệm thu cho bảng dữ kiện trung tâm **`dds.facttaxitrip`** của Star Schema, build bằng dbt-duckdb trên cùng file DuckDB với Mage (`data/warehouse/nyc_taxi.duckdb`).
 
 - **Nguồn dữ liệu:** view `stage.stg_yellow_taxi_trips` kết hợp 8 bảng Dimension trong `dds` (xem [dimension.md](dimension.md)).
-- **Căn cứ thiết kế:** tài liệu `docs/data_modeling/modeling.pdf` (trang 3–6).
+- **Căn cứ thiết kế:** mục 3 của báo cáo (Phân tích và thiết kế DDS).
 - **Đích đến:** model dbt `dbt/models/dds/facts/fact_taxi_trips.sql` → `dds.facttaxitrip`.
 
 ---
@@ -90,7 +90,7 @@ Toàn bộ khóa ngoại tham chiếu đến Surrogate Key của 8 bảng Dimens
 | `DistanceGroupSK` | INT | `dds.DimDistanceGroup(DistanceGroupSK)` | `trip_distance` | <2mi, 2-5mi, >5mi |
 
 ### 1.3. Base Measures vật lý (Lưu trực tiếp trong Fact - Additive Measures)
-Theo đúng trang 3 của tài liệu `modeling.pdf`, Fact lưu 14 measures cơ sở có thể cộng dồn theo mọi chiều phân tích:
+Theo mục 3.4 của báo cáo, Fact lưu 14 measures cơ sở có thể cộng dồn theo mọi chiều phân tích:
 
 | Tên cột Measure | Kiểu | Ý nghĩa nghiệp vụ |
 | :--- | :--- | :--- |
@@ -120,16 +120,16 @@ Bảng Fact được trang bị 4 cột metadata kỹ thuật chuẩn Kimball đ
 | `LoadedAt` | TIMESTAMP | Thời điểm bản ghi được nạp vào Fact (Watermark). |
 
 ### 1.5. Semantic Measures (Được tính toán động trên BI / OLAP - Không lưu vật lý)
-Theo trang 4 của `modeling.pdf`, các measures phái sinh sau được định nghĩa bằng công thức động (DAX / SQL aggregations) để tối ưu dung lượng và tránh sai sót khi tổng hợp nhiều chiều:
+Theo mục 3.4 của báo cáo, các measures phái sinh sau được định nghĩa bằng công thức động (DAX / SQL aggregations) để tối ưu dung lượng và tránh sai sót khi tổng hợp nhiều chiều:
 - **`AvgRevenuePerTrip`** = `SUM(TotalAmount) / SUM(TotalTrips)`
 - **`AvgPassengersPerTrip`** = `SUM(PassengerCount) / SUM(TotalTrips)`
 - **`AvgDistancePerTrip`** = `SUM(TripDistance) / SUM(TotalTrips)`
 - **`AvgTripDuration`** = `SUM(TripDurationMinutes) / SUM(TotalTrips)`
 - **Vận tốc (#31): tử số và mẫu số phải lấy trên cùng một tập chuyến.** Tập đó gồm các chuyến có vận tốc hợp lệ: quãng đường > 0, thời lượng > 0, vận tốc ≤ ngưỡng DQ09 (100 mph). Có hai cách đọc, đặt tên khác nhau để không lẫn:
-  - **`AvgSpeed`**: trung bình vận tốc **từng chuyến** (modeling.pdf trang 4–5), `= SUM(SumTripSpeed) / SUM(ValidSpeedTrips)`. Trong mart: `sum(sum_trip_speed) / sum(valid_speed_trips)`.
-  - **`OverallSpeed`**: vận tốc **tổng thể** của câu B1 (modeling.pdf trang 9), `= tổng dặm / tổng giờ`, tính trên đúng tập chuyến hợp lệ ở trên. Trong mart: `sum(valid_speed_distance) / sum(valid_speed_hours)`, chỉ có ở `mart_trip_profile`.
+  - **`AvgSpeed`**: trung bình vận tốc **từng chuyến** (khác `AvgSpeed` ở mục 3.4 của báo cáo, vốn là vận tốc tổng thể bên dưới), `= SUM(SumTripSpeed) / SUM(ValidSpeedTrips)`. Trong mart: `sum(sum_trip_speed) / sum(valid_speed_trips)`.
+  - **`OverallSpeed`**: vận tốc **tổng thể** của câu B1 (mục 3.4 của báo cáo gọi là `AvgSpeed`), `= tổng dặm / tổng giờ`, tính trên đúng tập chuyến hợp lệ ở trên. Trong mart: `sum(valid_speed_distance) / sum(valid_speed_hours)`, chỉ có ở `mart_trip_profile`.
   - **Không** dùng `SUM(TripDistance) / SUM(TripDurationMinutes)` của mọi chuyến: tử và mẫu khác tập, nên chuyến 0 dặm hoặc thời lượng lỗi làm lệch kết quả.
-- **`AvgTipRate`** (#31): tỷ lệ boa tổng thể của câu B1 (modeling.pdf trang 9), `= SUM(TipAmount) / SUM(FareAmount) × 100%`. Chỉ tính trên chuyến **thanh toán thẻ tín dụng** có `FareAmount > 0`, vì tiền boa tiền mặt không được ghi nhận. Trong mart: `sum(credit_tip_amount) / sum(credit_fare_amount)`. Trung bình tỷ lệ boa từng chuyến (modeling.pdf trang 4) là `sum(sum_trip_tip_rate) / sum(valid_tip_rate_trips)`, cùng tập chuyến.
+- **`AvgTipRate`** (#31): tỷ lệ boa tổng thể của câu B1 (mục 3.4 của báo cáo), `= SUM(TipAmount) / SUM(FareAmount) × 100%`. Chỉ tính trên chuyến **thanh toán thẻ tín dụng** có `FareAmount > 0`, vì tiền boa tiền mặt không được ghi nhận. Trong mart: `sum(credit_tip_amount) / sum(credit_fare_amount)`. Trung bình tỷ lệ boa từng chuyến là `sum(sum_trip_tip_rate) / sum(valid_tip_rate_trips)`, cùng tập chuyến.
 - Định nghĩa cột mart và DAX tương ứng: xem [olap.md](olap.md) mục công thức và `powerbi/dax/measures.dax`.
 
 ---
