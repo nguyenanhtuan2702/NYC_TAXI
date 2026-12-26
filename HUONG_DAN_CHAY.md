@@ -149,7 +149,7 @@ Power BI đọc các file Parquet trong `data\bi\`. Bước `e2e` (bước 5) đ
 .\tasks.ps1 export-bi
 ```
 
-1. Mở file `powerbi\dashboard\NYC_Taxi_Dashboard.pbit` (template chính thức).
+1. Mở file [`powerbi/dashboard/NYC_Taxi_Dashboard.pbit`](powerbi/dashboard/NYC_Taxi_Dashboard.pbit) (template chính thức).
 2. Ô `RepoFolder` nhập đường dẫn thư mục dự án, ví dụ `D:\NYC_TAXI` (không có `\` ở cuối).
 3. Bấm **Load**.
 

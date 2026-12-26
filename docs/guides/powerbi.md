@@ -9,7 +9,7 @@ DuckDB (olap.*, dds.dim*) ──export-bi──> data/bi/*.parquet ──Power Q
 
 Power BI không đọc trực tiếp file DuckDB (cần cài thêm ODBC driver, và khi Power BI giữ kết nối thì Mage/dbt không ghi được). Vì vậy dữ liệu được xuất ra Parquet, đọc bằng connector Parquet có sẵn của Power BI Desktop. Fact (~85 triệu dòng) không được xuất: báo cáo dùng 5 mart đã tổng hợp (xem [olap.md](olap.md)).
 
-> **File bàn giao chính thức:** `powerbi/dashboard/NYC_Taxi_Dashboard.pbit`. Mở file này bằng Power BI Desktop. PBIP/PBIR chỉ là định dạng trung gian để chỉnh sửa cục bộ, không lưu trên Git.
+> **File bàn giao chính thức:** [`powerbi/dashboard/NYC_Taxi_Dashboard.pbit`](../../powerbi/dashboard/NYC_Taxi_Dashboard.pbit). Mở file này bằng Power BI Desktop. PBIP/PBIR chỉ là định dạng trung gian để chỉnh sửa cục bộ, không lưu trên Git.
 
 File trong repo:
 
@@ -36,7 +36,7 @@ Kết quả 18/11/2026: 12 file, ~110 MB (`mart_trips_daily` 64 MB, `mart_routes
 ### 2.1 PBIT, RepoFolder và dữ liệu đầu vào
 1. Sau khi pipeline có dữ liệu mới, chạy `.\tasks.ps1 export-bi` để tạo/cập nhật `data/bi/*.parquet`.
 2. Bảo đảm `powerbi/map_shapes/taxi_zone_centroids.csv` có mặt trong repository; nếu cần dựng lại, chạy `.\tasks.ps1 build-map`.
-3. Mở `powerbi/dashboard/NYC_Taxi_Dashboard.pbit` bằng Power BI Desktop. Đây là template chính thức đã có report, model, queries, relationships và measures.
+3. Mở [`powerbi/dashboard/NYC_Taxi_Dashboard.pbit`](../../powerbi/dashboard/NYC_Taxi_Dashboard.pbit) bằng Power BI Desktop. Đây là template chính thức đã có report, model, queries, relationships và measures.
 4. Khi được hỏi parameter hoặc trong **Transform data > Manage Parameters**, đặt `RepoFolder` (Type `Text`) thành đường dẫn thư mục gốc repository trên máy bạn, không có `\` ở cuối. PBIT không chứa đường dẫn máy cá nhân; cần cấu hình parameter trước khi refresh. Nội dung M tương đương ở `powerbi/queries/RepoFolder.pq`.
 5. Chọn **Home > Refresh**. Nếu cần kiểm tra số dòng, đối chiếu với `data/bi/_manifest.json`; riêng `DimDate` ít hơn 1 dòng do đã bỏ dòng Unknown.
 
@@ -90,7 +90,7 @@ Tất cả là một-nhiều (1 → *), lọc một chiều từ Dimension sang 
 
 ## 3. Các trang báo cáo
 
-> Bảng dưới đây mô tả dashboard trong `powerbi/dashboard/NYC_Taxi_Dashboard.pbit`, template chính thức được lưu trên Git. PBIP/PBIR và các sidecar chỉ là định dạng trung gian trên máy cá nhân, không dùng làm file bàn giao hoặc commit lên repository.
+> Bảng dưới đây mô tả dashboard trong [`powerbi/dashboard/NYC_Taxi_Dashboard.pbit`](../../powerbi/dashboard/NYC_Taxi_Dashboard.pbit), template chính thức được lưu trên Git. PBIP/PBIR và các sidecar chỉ là định dạng trung gian trên máy cá nhân, không dùng làm file bàn giao hoặc commit lên repository.
 
 Slicer không giống nhau trên mọi trang; dùng đúng trường được liệt kê cho từng trang.
 
@@ -146,4 +146,4 @@ Lệch so với bảng này thường do: thiếu quan hệ hoặc quan hệ sai
      Data As Of = "Data as of " & FORMAT ( MAX ( DataFreshness[exported_at_local] ), "yyyy-mm-dd HH:mm" ) & " (UTC+7)"
      ```
   3. Đặt Card ở góc trên bên phải mỗi trang, chỗ trống ngang hàng tiêu đề trang: Format > General > Properties: X `1024`, Y `16`, Width `240`, Height `36`. Tắt nền, viền, nhãn category; giá trị căn phải, chữ 9 pt, màu `#8A94A3`. Mép phải (1264) thẳng với mép phải các bảng rộng 1048 px. Làm ở một trang rồi copy (Ctrl+C / Ctrl+V) sang các trang khác; Power BI giữ nguyên vị trí. Không đặt ở cuối thanh bên trái: ô ghi chú đã chiếm từ y 552 đến hết trang.
-- **File dashboard chính thức:** `powerbi/dashboard/NYC_Taxi_Dashboard.pbit`. Đặt parameter `RepoFolder` thành đường dẫn repository trên máy, bảo đảm `data/bi/*.parquet` và `powerbi/map_shapes/taxi_zone_centroids.csv` sẵn có, rồi chọn Home > Refresh. File `.pbix` chứa dữ liệu đã nạp (khoảng 125 MB) không đưa lên Git; PBIP/PBIR chỉ là định dạng chỉnh sửa cục bộ và không được commit.
+- **File dashboard chính thức:** [`powerbi/dashboard/NYC_Taxi_Dashboard.pbit`](../../powerbi/dashboard/NYC_Taxi_Dashboard.pbit). Đặt parameter `RepoFolder` thành đường dẫn repository trên máy, bảo đảm `data/bi/*.parquet` và `powerbi/map_shapes/taxi_zone_centroids.csv` sẵn có, rồi chọn Home > Refresh. File `.pbix` chứa dữ liệu đã nạp (khoảng 125 MB) không đưa lên Git; PBIP/PBIR chỉ là định dạng chỉnh sửa cục bộ và không được commit.
