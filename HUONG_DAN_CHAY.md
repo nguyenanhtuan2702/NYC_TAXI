@@ -10,6 +10,8 @@ Mọi lệnh chạy trong **PowerShell**, tại thư mục gốc của dự án.
 
 ## 1. Lấy code (làm 1 lần)
 
+Dùng file zip nộp bài (`05_Src.zip`): giải nén, mở PowerShell trong thư mục `FinalProject` rồi sang bước 2, không cần Git.
+
 Máy chưa có code:
 
 ```powershell
@@ -204,7 +206,6 @@ docker compose exec -T -w /home/src/dbt mage /opt/dbt/bin/dbt build --full-refre
 | Chạy dbt test | `.\tasks.ps1 dbt-test` |
 | Kiểm thử nhanh | `.\tasks.ps1 qa smoke` |
 | Kiểm thử đầy đủ | `.\tasks.ps1 qa full` |
-| Kiểm thử riêng một tầng (`raw`, `stage`, `dimension`, `fact`, `olap`) | `docker compose exec -T mage python /home/src/tests/run_quality_tests.py --suite deep --scope fact` |
 | Chạy 4 script kịch bản lỗi | Xem bước 7 |
 | Chạy truy vấn OLAP của báo cáo | `Get-Content -Raw -Encoding utf8 sql\olap\olap_queries.sql \| docker compose exec -T mage python /home/src/sql/run_sql.py` |
 | Xuất dữ liệu cho Power BI | `.\tasks.ps1 export-bi` |

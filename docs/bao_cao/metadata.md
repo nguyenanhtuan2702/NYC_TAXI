@@ -32,7 +32,7 @@ Kho có ba nhóm metadata:
 | | `dq` | `dq_rule_violations` | table | 384 | một Rule × một tháng file nguồn | dbt |
 
 Quy ước chung:
-- **Tên cột:** tầng `raw`, `stage`, `olap`, `dq` dùng `snake_case`; tầng `dds` viết liền chữ thường (`pickupdatesk`, `totalamount`) theo thiết kế Star Schema trong `modeling.pdf`.
+- **Tên cột:** tầng `raw`, `stage`, `olap`, `dq` dùng `snake_case`; tầng `dds` viết liền chữ thường (`pickupdatesk`, `totalamount`) theo thiết kế Star Schema ở mục 3.5 của báo cáo.
 - **Khóa thay thế (SK):** số nguyên, ổn định giữa các lần build (không dùng số tự tăng), để Fact incremental không bị lệch khóa. Mọi Dimension có một dòng **Unknown với SK = −1**.
 - **Tiền:** USD. **Quãng đường:** dặm (mile). **Thời gian:** giờ địa phương New York, không có múi giờ (`TIMESTAMP`), đúng như file TLC.
 
