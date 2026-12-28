@@ -85,7 +85,7 @@ Toàn bộ khóa ngoại tham chiếu đến Surrogate Key của 8 bảng Dimens
 | `DropoffLocationSK`| INT | `dds.DimLocation(LocationSK)` | `do_location_id` + giờ trả trong `[ValidFrom, ValidTo)` (SCD2) | Điểm trả (Taxi Zone) |
 | `VendorSK` | INT | `dds.DimVendor(VendorSK)` | `vendor_id` | Hãng xe (CMT / VTS) |
 | `PaymentTypeSK` | INT | `dds.DimPaymentType(PaymentTypeSK)` | `payment_type` | Thẻ tín dụng, tiền mặt,... |
-| `RateCodeSK` | INT | `dds.DimRateCode(RateCodeSK)` | `COALESCE(ratecode_id, 99)` | Tiêu chuẩn, JFK, Newark,... |
+| `RateCodeSK` | INT | `dds.DimRateCode(RateCodeSK)` | `ratecode_id` (NULL → `-2` Missing code; mã âm → `-3` Unmapped code) | Tiêu chuẩn, JFK, Newark,... |
 | `PassengerGroupSK`| INT | `dds.DimPassengerGroup(PassengerGroupSK)` | `coalesce(passenger_count, 0)` | Không ghi nhận (0/NULL), 1 người, 2-4 người, 5+ |
 | `DistanceGroupSK` | INT | `dds.DimDistanceGroup(DistanceGroupSK)` | `trip_distance` | <2mi, 2-5mi, >5mi |
 
@@ -122,9 +122,10 @@ Bảng Fact được trang bị 4 cột metadata kỹ thuật chuẩn Kimball đ
 ### 1.5. Semantic Measures (Được tính toán động trên BI / OLAP - Không lưu vật lý)
 Theo mục 3.4 của báo cáo, các measures phái sinh sau được định nghĩa bằng công thức động (DAX / SQL aggregations) để tối ưu dung lượng và tránh sai sót khi tổng hợp nhiều chiều:
 - **`AvgRevenuePerTrip`** = `SUM(TotalAmount) / SUM(TotalTrips)`
-- **`AvgPassengersPerTrip`** = `SUM(PassengerCount) / SUM(TotalTrips)`
-- **`AvgDistancePerTrip`** = `SUM(TripDistance) / SUM(TotalTrips)`
-- **`AvgTripDuration`** = `SUM(TripDurationMinutes) / SUM(TotalTrips)`
+- Ba trung bình sau chia cho **số chuyến có giá trị hợp lệ (> 0)**, không chia cho tổng số chuyến, để chuyến thiếu số khách hoặc 0 dặm không kéo thấp kết quả:
+  - **`AvgPassengersPerTrip`** = `SUM(PassengerCount) / (số chuyến có PassengerCount > 0)`. Trong mart: `sum(total_passengers) / sum(valid_passenger_trips)`.
+  - **`AvgDistancePerTrip`** = `SUM(TripDistance) / (số chuyến có TripDistance > 0)`. Trong mart: `sum(total_distance) / sum(valid_distance_trips)`.
+  - **`AvgTripDuration`** = `SUM(TripDurationMinutes) / (số chuyến có TripDurationMinutes > 0)`. Trong mart: `sum(total_duration_minutes) / sum(valid_duration_trips)`.
 - **Vận tốc (#31): tử số và mẫu số phải lấy trên cùng một tập chuyến.** Tập đó gồm các chuyến có vận tốc hợp lệ: quãng đường > 0, thời lượng > 0, vận tốc ≤ ngưỡng DQ09 (100 mph). Có hai cách đọc, đặt tên khác nhau để không lẫn:
   - **`AvgSpeed`**: trung bình vận tốc **từng chuyến** (khác `AvgSpeed` ở mục 3.4 của báo cáo, vốn là vận tốc tổng thể bên dưới), `= SUM(SumTripSpeed) / SUM(ValidSpeedTrips)`. Trong mart: `sum(sum_trip_speed) / sum(valid_speed_trips)`.
   - **`OverallSpeed`**: vận tốc **tổng thể** của câu B1 (mục 3.4 của báo cáo gọi là `AvgSpeed`), `= tổng dặm / tổng giờ`, tính trên đúng tập chuyến hợp lệ ở trên. Trong mart: `sum(valid_speed_distance) / sum(valid_speed_hours)`, chỉ có ở `mart_trip_profile`.
