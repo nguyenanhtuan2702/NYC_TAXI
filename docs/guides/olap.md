@@ -81,4 +81,4 @@ Test: `models/olap_marts/schema.yml` (NOT NULL, `accepted_values` cho `activity_
 - Tổng: 85.745.246 chuyến, doanh thu 2.475.529.050,41 USD; khớp ở cả 5 mart.
 - Mẫu `mart_monthly_kpi`: mỗi tháng 2,9–4,2 triệu chuyến, doanh thu/chuyến 26,7–31,7 USD; tháng 12/2025 doanh thu tăng 25,6% so với 12/2024.
 - B1 (`mart_trip_profile`): tỷ lệ boa Standard rate 23,69%, JFK 20,03%; vận tốc trung bình Standard 10,2 mph, JFK 22,3 mph, Nassau/Westchester 29,5 mph.
-- Quan sát dữ liệu: mã giá Unknown (99, chủ yếu Flex Fare) có tỷ lệ boa 0% trên các chuyến thẻ; Group ride chỉ 118 chuyến nên tỷ lệ boa (267%) không có ý nghĩa thống kê.
+- Quan sát dữ liệu: mã giá Unknown (99) có 1.266.262 chuyến, trong đó 1.264.435 là chuyến thẻ, và tỷ lệ boa là 0%; chuyến Flex Fare nằm ở Missing code (`-2`), không còn ở 99; Group ride chỉ 118 chuyến nên tỷ lệ boa (267%) không có ý nghĩa thống kê.

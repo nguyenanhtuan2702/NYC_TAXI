@@ -61,7 +61,7 @@ Kịch bản #34 (đổi zone SCD2): xem `dimension.md`.
 
 Khóa Unknown (`-1`) trong Fact: **0 dòng ở mọi khóa**. Hai trường hợp đặc biệt được xử lý trong Dimension:
 - 759 chuyến đón cuối 2025 nhưng trả khách trong 01/2026 (muộn nhất 05/01/2026): `DimDate` kéo dài tới 2026-01-31 nên `DropoffDateSK` vẫn có ngày.
-- 14.181.248 chuyến có `passenger_count` NULL (13,53 triệu, chủ yếu Flex Fare) hoặc 0 (0,66 triệu): gán nhóm `NONE` (`PassengerGroupSK = 0`), Fact join bằng `coalesce(passenger_count, 0)`.
+- 14.181.248 chuyến có `passenger_count` NULL (13,53 triệu, chủ yếu Flex Fare) hoặc 0 (0,66 triệu): gán nhóm `NONE` (`PassengerGroupSK = 0`), Fact join bằng `CASE WHEN passenger_count > 0 THEN passenger_count ELSE 0 END`.
 
 Lưu ý Power BI: `DimDate` có tháng 01/2026 nhưng không có chuyến nào **đón** trong tháng đó; lọc theo `PickupDateSK` sẽ không thấy dữ liệu 2026.
 
@@ -73,7 +73,7 @@ Lưu ý Power BI: `DimDate` có tháng 01/2026 nhưng không có chuyến nào *
 Mỗi dòng trong bảng `dds.facttaxitrip` biểu diễn **một chuyến đi taxi đơn lẻ đã hoàn thành** được ghi nhận trên hệ thống đồng hồ tính cước của xe Yellow Taxi.
 
 ### 1.2. Danh sách Khóa ngoại (11 Foreign Keys tới 8 Dimension)
-Toàn bộ khóa ngoại tham chiếu đến Surrogate Key của 8 bảng Dimension (trong dbt: SK ổn định sinh từ khóa tự nhiên). Cơ chế ETL sử dụng `LEFT JOIN` và bọc hàm `COALESCE(dim.SK, -1)` để bảo toàn 100% doanh thu, đưa các bản ghi mồ côi hoặc thiếu thông tin về dòng mặc định `-1 (Unknown)`.
+Toàn bộ khóa ngoại tham chiếu đến Surrogate Key của 8 bảng Dimension (trong dbt: SK ổn định sinh từ khóa tự nhiên). Cơ chế ETL sử dụng `LEFT JOIN` nên không mất chuyến nào khi thiếu mã. Với khu vực, hãng xe, thanh toán và mã giá (#30): mã NULL về `-2` (Missing code); mã âm, hoặc mã khu vực không có trong lookup, về `-3` (Unmapped code); mã lạ không âm của hãng xe, thanh toán, mã giá có dòng Unmapped code riêng trong Dimension. `-1` (Unknown) chỉ dành cho khóa mồ côi, hiện có 0 dòng.
 
 | Tên cột Foreign Key | Kiểu | Bảng Dimension tham chiếu | Khóa tự nhiên nguồn | Ghi chú nghiệp vụ |
 | :--- | :--- | :--- | :--- | :--- |
@@ -83,10 +83,10 @@ Toàn bộ khóa ngoại tham chiếu đến Surrogate Key của 8 bảng Dimens
 | `DropoffTimeSK` | INT | `dds.DimTime(TimeSK)` | `dropoff (hour, minute)` | Khung giờ trả khách |
 | `PickupLocationSK` | INT | `dds.DimLocation(LocationSK)` | `pu_location_id` + giờ đón trong `[ValidFrom, ValidTo)` (SCD2) | Điểm đón (Taxi Zone) |
 | `DropoffLocationSK`| INT | `dds.DimLocation(LocationSK)` | `do_location_id` + giờ trả trong `[ValidFrom, ValidTo)` (SCD2) | Điểm trả (Taxi Zone) |
-| `VendorSK` | INT | `dds.DimVendor(VendorSK)` | `vendor_id` | Hãng xe (CMT / VTS) |
+| `VendorSK` | INT | `dds.DimVendor(VendorSK)` | `vendor_id` | Hãng xe: Creative Mobile Technologies, Curb Mobility, Myle Technologies, Helix (Helix không có chuyến nào trong Fact) |
 | `PaymentTypeSK` | INT | `dds.DimPaymentType(PaymentTypeSK)` | `payment_type` | Thẻ tín dụng, tiền mặt,... |
 | `RateCodeSK` | INT | `dds.DimRateCode(RateCodeSK)` | `ratecode_id` (NULL → `-2` Missing code; mã âm → `-3` Unmapped code) | Tiêu chuẩn, JFK, Newark,... |
-| `PassengerGroupSK`| INT | `dds.DimPassengerGroup(PassengerGroupSK)` | `coalesce(passenger_count, 0)` | Không ghi nhận (0/NULL), 1 người, 2-4 người, 5+ |
+| `PassengerGroupSK`| INT | `dds.DimPassengerGroup(PassengerGroupSK)` | `CASE WHEN passenger_count > 0 THEN passenger_count ELSE 0 END` | Không ghi nhận (0/NULL/âm), 1 người, 2-4 người, 5+ |
 | `DistanceGroupSK` | INT | `dds.DimDistanceGroup(DistanceGroupSK)` | `trip_distance` | <2mi, 2-5mi, >5mi |
 
 ### 1.3. Base Measures vật lý (Lưu trực tiếp trong Fact - Additive Measures)
@@ -99,13 +99,13 @@ Theo mục 3.4 của báo cáo, Fact lưu 14 measures cơ sở có thể cộng 
 | `TripDistance` | DOUBLE | Quãng đường di chuyển (dặm - miles). |
 | `TripDurationMinutes` | DOUBLE | Thời lượng chuyến đi tính bằng phút: `(DropoffDateTime - PickupDateTime)`. |
 | `FareAmount` | DOUBLE | Tiền cước chính tính theo đồng hồ. |
-| `Extra` | DOUBLE | Phụ phí giờ cao điểm ($1.00) / ban đêm ($0.50). |
+| `Extra` | DOUBLE | Phụ phí giờ cao điểm, ban đêm; mức hay gặp là $2.50 và $1.00, có dòng cao hơn vì gộp thêm phụ phí khác. |
 | `MTATax` | DOUBLE | Thuế/phí MTA ($0.50). |
 | `TipAmount` | DOUBLE | Tiền boa ghi nhận (chủ yếu từ thanh toán thẻ tín dụng). |
 | `TollsAmount` | DOUBLE | Tiền phí cầu đường, hầm qua trạm thu phí. |
 | `ImprovementSurcharge` | DOUBLE | Phí cải thiện hạ tầng và dịch vụ taxi. |
 | `CongestionSurcharge` | DOUBLE | Phụ phí chống ùn tắc giao thông Manhattan ($2.50). |
-| `AirportFee` | DOUBLE | Phụ phí đưa/đón tại các sân bay JFK, LaGuardia ($1.25). |
+| `AirportFee` | DOUBLE | Phụ phí sân bay ($1.75), chủ yếu thu ở chuyến đón tại JFK, LaGuardia. |
 | `CBDCongestionFee` | DOUBLE | Phí ùn tắc khu vực trung tâm Manhattan (áp dụng từ 2025). |
 | `TotalAmount` | DOUBLE | Tổng số tiền thanh toán thực tế của hành khách. |
 

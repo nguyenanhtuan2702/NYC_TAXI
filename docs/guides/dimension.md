@@ -32,7 +32,7 @@ Nhãn hiển thị (tên nhóm, tên hãng...) bằng tiếng Anh vì dashboard 
 
 | Bảng | Nhóm | Khoảng |
 |---|---|---|
-| `dimpassengergroup` | `NONE` (SK 0) | `passenger_count` NULL hoặc 0 (chủ yếu chuyến Flex Fare); Fact join bằng `coalesce(passenger_count, 0)` |
+| `dimpassengergroup` | `NONE` (SK 0) | `passenger_count` NULL hoặc 0 (chủ yếu chuyến Flex Fare); Fact join bằng `CASE WHEN passenger_count > 0 THEN passenger_count ELSE 0 END` |
 | | `SINGLE` (1), `SMALL` (2), `LARGE` (3) | 1; 2–4; 5–9999 |
 | `dimdistancegroup` | `SHORT` (1), `MEDIUM` (2), `LONG` (3) | `[0, 2)` / `[2, 5]` / `(5, +∞)` miles (Fact dùng trần `+infinity`) |
 

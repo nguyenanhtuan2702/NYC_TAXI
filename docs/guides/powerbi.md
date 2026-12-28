@@ -29,7 +29,7 @@ Chạy sau mỗi lần pipeline (ingest → `dbt build`) có dữ liệu mới, 
 .\tasks.ps1 build-map        # chỉ khi cần dựng lại file bản đồ (cần internet lần đầu để cài extension spatial)
 ```
 
-Kết quả 18/11/2026: 12 file, ~110 MB (`mart_trips_daily` 64 MB, `mart_routes_monthly` 40 MB, còn lại < 4 MB).
+Kết quả 06/12/2026: 12 file, ~210 MB (`mart_hourly_activity` 104 MB, `mart_trips_daily` 65 MB, `mart_routes_monthly` 39 MB, còn lại < 2 MB).
 
 ## 2. Mở và refresh PBIT trong Power BI Desktop
 
@@ -51,7 +51,7 @@ Các bảng dưới đây là tài liệu tham khảo nếu cần dựng lại h
 | `DimPassengerGroup` | `dimpassengergroup.parquet` | Thêm `passengerorder` (No passenger count, Unknown cuối) |
 | `DimVendor`, `DimRateCode`, `DimDistanceGroup` | `dim*.parquet` | |
 | `TripsDaily`, `HourlyActivity` | `mart_trips_daily`, `mart_hourly_activity` | |
-| `RoutesMonthly` | `mart_routes_monthly` | Thêm `monthkey`, `route` = "khu vực đón → khu vực trả" |
+| `RoutesMonthly` | `mart_routes_monthly` | Thêm `monthkey`; `route_key` = "mã đón → mã trả"; `route_display` = "khu vực đón (mã) → khu vực trả (mã)" |
 | `TripProfile`, `MonthlyKPI` | `mart_trip_profile`, `mart_monthly_kpi` | Thêm `monthkey` |
 | `RevenueComponent` | bảng tĩnh trong M (không đọc file) | 8 khoản doanh thu + `componentorder`, cho waterfall trang 7; **không tạo quan hệ** |
 | `DataFreshness` (tùy chọn) | `data/bi/_manifest.json` | Một dòng: thời điểm xuất dữ liệu (UTC và giờ VN), cho card "Data as of" (mục 6); **không tạo quan hệ** |
@@ -77,7 +77,7 @@ Tất cả là một-nhiều (1 → *), lọc một chiều từ Dimension sang 
 `HourlyActivity` có cột `borough` riêng (quận của điểm đón hoặc trả theo vai trò), không nối DimLocation.
 
 ### 2.3 Thiết lập cột (tham khảo khi dựng model thủ công)
-- **Mark as date table:** chọn `DimDate` > Table tools > Mark as date table > cột `fulldate` (cần cho `Revenue PM`, `Revenue PY`).
+- **Mark as date table:** chọn `DimDate` > Table tools > Mark as date table > cột `fulldate` (cần cho các measure dùng `SAMEPERIODLASTYEAR`, ví dụ `Card Share Change (pp)`, `Pickup Revenue YoY %`).
 - **Sort by column:** `DimDate[monthname]`, `DimMonth[monthname]` và `DimMonth[monthshort]` theo `month`; `DimDate[dayname]` và `HourlyActivity[dayname]` theo `dayofweek`; `HourlyActivity[monthname]` theo `month`; `HourlyActivity[timeslot]` theo `hour`; `DimMonth[yearmonth]` theo `monthkey`; `DimPaymentType[paymenttypename]` theo `paymentorder`; `DimPassengerGroup[passengergroupname]` theo `passengerorder`; `DimDistanceGroup[distancegroupname]` theo `distancegroupsk`; `RevenueComponent[component]` theo `componentorder`.
 - **Ẩn** (Hide in report view) mọi cột `*sk`, `monthkey`, và các cột thuộc tính trùng trong mart (`year`, `month`, `borough`, `vendorname`... của `TripsDaily`) để người xem luôn dùng cột của Dimension: tránh slicer chỉ lọc được một mart.
 - **Data category:** `DimLocation[latitude]` = Latitude, `[longitude]` = Longitude; `DimLocation[borough]` = State or Province (tùy chọn).

@@ -141,7 +141,7 @@ Grain: **một chuyến hợp lệ** (`stg.is_valid_for_fact`). Nạp incrementa
 | `vendorsk` | INTEGER | FK → `dimvendor` | `vendor_id`; NULL → −2, mã âm → −3 |
 | `paymenttypesk` | INTEGER | FK → `dimpaymenttype` | `payment_type`; NULL → −2, mã âm → −3 |
 | `ratecodesk` | INTEGER | FK → `dimratecode` | `ratecode_id`; NULL (chuyến Flex Fare) → −2, mã âm → −3. Trước #30, NULL được gộp vào 99 |
-| `passengergroupsk` | INTEGER | FK → `dimpassengergroup` | Nhóm của `coalesce(passenger_count, 0)` |
+| `passengergroupsk` | INTEGER | FK → `dimpassengergroup` | Nhóm của `CASE WHEN passenger_count > 0 THEN passenger_count ELSE 0 END` |
 | `distancegroupsk` | INTEGER | FK → `dimdistancegroup` | Nhóm của `trip_distance` |
 | `pickupdatetime`, `dropoffdatetime` | TIMESTAMP | Thuộc tính | Giữ thời điểm gốc |
 | `totaltrips` | INTEGER | Measure | Luôn = 1 (đếm chuyến bằng phép cộng) |
