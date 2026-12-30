@@ -71,14 +71,18 @@ DEFINE
                 DIVIDE ( currentValue - previousValue, previousValue )
             )
     MEASURE TripsDaily[Revenue PY] =
-        VAR currentMonthKey = SELECTEDVALUE ( DimMonth[monthkey] )
+        VAR keys =
+            SELECTCOLUMNS (
+                VALUES ( DimMonth[monthkey] ),
+                "k", DimMonth[monthkey] - 100
+            )
         RETURN
             IF (
-                NOT ISBLANK ( currentMonthKey ),
+                HASONEVALUE ( DimMonth[year] ),
                 CALCULATE (
                     [Revenue],
                     REMOVEFILTERS ( DimMonth ),
-                    TREATAS ( { currentMonthKey - 100 }, DimMonth[monthkey] )
+                    TREATAS ( keys, DimMonth[monthkey] )
                 )
             )
     MEASURE TripsDaily[Revenue YoY] =
@@ -94,14 +98,18 @@ DEFINE
                 DIVIDE ( currentValue - previousValue, previousValue )
             )
     MEASURE TripsDaily[Trips PY] =
-        VAR currentMonthKey = SELECTEDVALUE ( DimMonth[monthkey] )
+        VAR keys =
+            SELECTCOLUMNS (
+                VALUES ( DimMonth[monthkey] ),
+                "k", DimMonth[monthkey] - 100
+            )
         RETURN
             IF (
-                NOT ISBLANK ( currentMonthKey ),
+                HASONEVALUE ( DimMonth[year] ),
                 CALCULATE (
                     [Trips],
                     REMOVEFILTERS ( DimMonth ),
-                    TREATAS ( { currentMonthKey - 100 }, DimMonth[monthkey] )
+                    TREATAS ( keys, DimMonth[monthkey] )
                 )
             )
     MEASURE TripsDaily[Trips PM] =
@@ -284,10 +292,15 @@ DEFINE
     MEASURE HourlyActivity[Pickup Revenue YoY %] =
         VAR currentRevenue = [Pickup Revenue (Borough)]
         VAR priorYearRevenue =
-            CALCULATE ( [Pickup Revenue (Borough)], SAMEPERIODLASTYEAR ( DimDate[fulldate] ) )
+            CALCULATE (
+                [Pickup Revenue (Borough)],
+                SAMEPERIODLASTYEAR ( DimDate[fulldate] )
+            )
         RETURN
             IF (
-                NOT ISBLANK ( currentRevenue ) && NOT ISBLANK ( priorYearRevenue ),
+                HASONEVALUE ( DimDate[year] )
+                    && NOT ISBLANK ( currentRevenue )
+                    && NOT ISBLANK ( priorYearRevenue ),
                 DIVIDE ( currentRevenue - priorYearRevenue, priorYearRevenue )
             )
     // Tỷ trọng doanh thu của một giờ trong tổng doanh thu cả ngày của quận đó (mỗi dòng heatmap cộng = 100%).
@@ -315,9 +328,9 @@ DEFINE
         CALCULATE ( [Payment Trip Share], DimPaymentType[paymenttypename] = "Credit card" )
     MEASURE TripsDaily[Cash Trip Share] =
         CALCULATE ( [Payment Trip Share], DimPaymentType[paymenttypename] = "Cash" )
-    // Unknown gồm mã 0 (13,5 triệu chuyến; cũng thiếu số khách và mã giá) và mã -1, 5 (2 chuyến).
-    MEASURE TripsDaily[Unknown Payment Share] =
-        CALCULATE ( [Payment Trip Share], DimPaymentType[paymenttypename] = "Unknown" )
+    // Flex Fare là hình thức thanh toán riêng; các giá trị Unknown thật vẫn giữ nguyên.
+    MEASURE TripsDaily[Flex Fare Share] =
+        CALCULATE ( [Payment Trip Share], DimPaymentType[paymenttypename] = "Flex Fare" )
     // Thay đổi so với cùng kỳ năm trước tính bằng điểm phần trăm (pp), chỉ khi xét một năm.
     MEASURE TripsDaily[Card Share Change (pp)] =
         VAR cur = [Card Trip Share]
@@ -327,9 +340,9 @@ DEFINE
         VAR cur = [Cash Trip Share]
         VAR py = CALCULATE ( [Cash Trip Share], SAMEPERIODLASTYEAR ( DimDate[fulldate] ) )
         RETURN IF ( HASONEVALUE ( DimMonth[year] ) && NOT ISBLANK ( cur ) && NOT ISBLANK ( py ), ( cur - py ) * 100 )
-    MEASURE TripsDaily[Unknown Payment Share Change (pp)] =
-        VAR cur = [Unknown Payment Share]
-        VAR py = CALCULATE ( [Unknown Payment Share], SAMEPERIODLASTYEAR ( DimDate[fulldate] ) )
+    MEASURE TripsDaily[Flex Fare Share Change (pp)] =
+        VAR cur = [Flex Fare Share]
+        VAR py = CALCULATE ( [Flex Fare Share], SAMEPERIODLASTYEAR ( DimDate[fulldate] ) )
         RETURN IF ( HASONEVALUE ( DimMonth[year] ) && NOT ISBLANK ( cur ) && NOT ISBLANK ( py ), ( cur - py ) * 100 )
     MEASURE TripsDaily[Tip Rate Change (pp)] =
         VAR cur = [Avg Tip Rate]
