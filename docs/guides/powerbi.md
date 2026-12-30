@@ -117,7 +117,7 @@ LocationID 264/265 không có geometry trong TopoJSON và được đánh dấu 
 
 ## 5. Đối chiếu số liệu
 
-Sau khi dựng xong, kiểm tra các giá trị sau (tính từ DuckDB ngày 18/11/2026, toàn kỳ 2024–2025, không lọc):
+Sau khi dựng xong, kiểm tra các giá trị sau (tính từ DuckDB ngày 18/11/2026, toàn kỳ 2024–2025, không lọc). PBIT mở ra đang lọc sẵn năm 2025, nên bỏ lọc năm và ngày trước khi so:
 
 | Kiểm tra | Giá trị đúng |
 |---|---|
@@ -133,7 +133,7 @@ Sau khi dựng xong, kiểm tra các giá trị sau (tính từ DuckDB ngày 18/
 | Khu vực đón nhiều nhất (`Zone Pickups`) | 237 Upper East Side South 3.914.225; 161 Midtown Center 3.861.733; 132 JFK Airport 3.826.639 |
 | B2 năm 2025 (ví dụ kiểm tra) | May: 4.201.783 trips, 123.319.399,64 USD; June: 3.978.324 trips, 117.898.926,26 USD; thay đổi revenue −4,40% |
 | B2 năm 2024 (ví dụ kiểm tra) | May: 3.662.559 trips, 106.909.224,54 USD; June: 3.476.120 trips, 100.121.367,53 USD; thay đổi revenue −6,35% |
-| B1 (`Profile Avg Tip Rate`, `Profile Avg Speed (mph)`) | Standard rate 23,69%, 10,19 mph; JFK 20,03%, 22,29 mph |
+| B1 (`Profile Avg Tip Rate`, `Profile Avg Speed (mph)`) | Standard rate 23,69%, 10,35 mph; JFK 20,03%, 20,19 mph (vận tốc tổng thể = tổng dặm / tổng giờ) |
 
 Lệch so với bảng này thường do: thiếu quan hệ hoặc quan hệ sai chiều, slicer đang lọc, hoặc cộng `HourlyActivity` không lọc vai trò.
 
