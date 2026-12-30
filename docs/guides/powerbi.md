@@ -47,12 +47,13 @@ Các bảng dưới đây là tài liệu tham khảo nếu cần dựng lại h
 | `DimDate` | `dimdate.parquet` | Bỏ dòng Unknown (`datesk = -1`); thêm `monthkey = year*100 + month` |
 | `DimMonth` | từ `DimDate` | Một dòng mỗi tháng: `monthkey`, `year`, `quarter`, `month`, `monthname`, `monthstart`, `yearmonth`, `monthshort` (Jan…Dec) |
 | `DimLocation` | `dimlocation.parquet` + `taxi_zone_centroids.csv` | Thêm `latitude`, `longitude` |
-| `DimPaymentType` | `dimpaymenttype.parquet` | Thêm `paymentorder` (thứ tự hiển thị; Unknown cuối) |
+| `DimPaymentType` | `dimpaymenttype.parquet` | `paymenttypename`: tên hình thức thanh toán; thêm `paymentorder` (`Int64`, thứ tự hiển thị cố định: Credit card 1, Cash 2, Flex Fare 3, Dispute 4, No charge 5; các nhãn còn lại, gồm Unknown thật, 9) |
 | `DimPassengerGroup` | `dimpassengergroup.parquet` | Thêm `passengerorder` (No passenger count, Unknown cuối) |
 | `DimVendor`, `DimRateCode`, `DimDistanceGroup` | `dim*.parquet` | |
 | `TripsDaily`, `HourlyActivity` | `mart_trips_daily`, `mart_hourly_activity` | |
 | `RoutesMonthly` | `mart_routes_monthly` | Thêm `monthkey`, `route` = "khu vực đón → khu vực trả" |
 | `TripProfile`, `MonthlyKPI` | `mart_trip_profile`, `mart_monthly_kpi` | Thêm `monthkey` |
+| `MapMode` | Bảng tĩnh trong M (không đọc file) | Một cột `mode` kiểu `text` gồm `Pickup`, `Dropoff`; dùng cho slicer Map mode trên `Routes & Map`, measure `Zone Map Value` đọc `MapMode[mode]` để chọn chỉ tiêu lượt đón/trả; **không tạo quan hệ** |
 | `RevenueComponent` | bảng tĩnh trong M (không đọc file) | 8 khoản doanh thu + `componentorder`, cho waterfall trang 7; **không tạo quan hệ** |
 | `DataFreshness` (tùy chọn) | `data/bi/_manifest.json` | Một dòng: thời điểm xuất dữ liệu (UTC và giờ VN), cho card "Data as of" (mục 6); **không tạo quan hệ** |
 
