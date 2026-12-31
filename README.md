@@ -60,7 +60,7 @@ Không cần cài Python, dbt hay DuckDB trên máy: mọi thứ chạy trong co
 
 ## Bắt đầu nhanh
 
-Nếu dùng file zip nộp bài (`05_Src.zip`): giải nén, mở PowerShell trong thư mục `FinalProject` và bỏ qua hai lệnh `git clone`, `Set-Location` dưới đây.
+Nếu dùng file zip nộp bài (`05_Src.zip`): giải nén, mở PowerShell trong thư mục `FinalProject`, chạy `Get-ChildItem -Recurse -Filter *.ps1 | Unblock-File` (bỏ chặn file tải từ mạng), rồi bỏ qua hai lệnh `git clone`, `Set-Location` dưới đây.
 
 ```powershell
 git clone https://github.com/nguyenanhtuan2702/NYC_TAXI.git

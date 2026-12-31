@@ -4,13 +4,18 @@ Mọi lệnh chạy trong **PowerShell**, tại thư mục gốc của dự án.
 
 ## 0. Cần cài sẵn
 
-- Git
+- Git (không cần nếu dùng file zip nộp bài)
 - Docker Desktop
 - Power BI Desktop (chỉ cần khi xem dashboard)
+- RAM từ 12 GB (container dùng tối đa 6 GB), ổ đĩa trống khoảng 25 GB, có mạng để tải image và 24 file dữ liệu
 
 ## 1. Lấy code (làm 1 lần)
 
-Dùng file zip nộp bài (`05_Src.zip`): giải nén, mở PowerShell trong thư mục `FinalProject` rồi sang bước 2, không cần Git.
+Dùng file zip nộp bài (`05_Src.zip`): giải nén, mở PowerShell trong thư mục `FinalProject`, chạy lệnh dưới đây rồi sang bước 2, không cần Git. Lệnh này bỏ dấu "tải từ mạng" mà Windows gắn vào file; thiếu nó, `tasks.ps1` có thể bị chặn:
+
+```powershell
+Get-ChildItem -Recurse -Filter *.ps1 | Unblock-File
+```
 
 Máy chưa có code:
 
@@ -152,7 +157,7 @@ Power BI đọc các file Parquet trong `data\bi\`. Bước `e2e` (bước 5) đ
 ```
 
 1. Mở file [`powerbi/dashboard/NYC_Taxi_Dashboard.pbit`](powerbi/dashboard/NYC_Taxi_Dashboard.pbit) (template chính thức).
-2. Ô `RepoFolder` nhập đường dẫn thư mục dự án, ví dụ `D:\NYC_TAXI` (không có `\` ở cuối).
+2. Ô `RepoFolder` nhập đường dẫn thư mục dự án, ví dụ `D:\NYC_TAXI`, hoặc `D:\FinalProject` nếu dùng file zip (không có `\` ở cuối).
 3. Bấm **Load**.
 
 Bản đồ cần file `powerbi\map_shapes\taxi_zone_centroids.csv` (có sẵn trong repo); nếu thiếu thì chạy `.\tasks.ps1 build-map`.
@@ -224,6 +229,7 @@ docker compose exec -T -w /home/src/dbt mage /opt/dbt/bin/dbt build --full-refre
 | `.\tasks.ps1 up` đứng lâu ở bước build | Xem ghi chú ở bước 4: `Ctrl + C`, rồi `docker compose up -d --no-build` |
 | `Cwd must be an absolute path` khi chạy lệnh `docker compose exec -w /home/src/dbt ...` | Lệnh đang chạy trong Git Bash, nó đổi `/home/src/...` thành đường dẫn Windows. Chạy trong PowerShell |
 | `running scripts is disabled on this system` | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` rồi chạy lại |
+| `tasks.ps1 is not digitally signed` | File lấy từ zip tải trên mạng: `Get-ChildItem -Recurse -Filter *.ps1 \| Unblock-File` rồi chạy lại |
 | File DuckDB bị khóa (`Could not set lock`) | Pipeline đang chạy (xem bước 5) hoặc DBeaver đang mở file `.duckdb`: đợi pipeline xong / đóng DBeaver rồi chạy lại |
 | Container bị tắt giữa chừng (`Exited (137)`) | Tắt bớt ứng dụng/container khác cho đủ RAM, rồi `.\tasks.ps1 up` và `.\tasks.ps1 e2e` |
 | Pipeline lỗi | `.\tasks.ps1 status` xem lỗi, sửa xong chạy lại `.\tasks.ps1 e2e` |
