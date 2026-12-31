@@ -60,6 +60,8 @@ Không cần cài Python, dbt hay DuckDB trên máy: mọi thứ chạy trong co
 
 ## Bắt đầu nhanh
 
+Nếu dùng file zip nộp bài (`05_Src.zip`): giải nén, mở PowerShell trong thư mục `FinalProject` và bỏ qua hai lệnh `git clone`, `Set-Location` dưới đây.
+
 ```powershell
 git clone https://github.com/nguyenanhtuan2702/NYC_TAXI.git
 Set-Location NYC_TAXI
@@ -71,7 +73,7 @@ Set-Location NYC_TAXI
 
 Lần chạy đầu tải 24 file Parquet từ TLC và build Fact từ đầu, nên lâu hơn nhiều so với các lượt sau. `.env` không bắt buộc: mọi biến (`DUCKDB_*`, `RAW_DATA_DIR`) có mặc định trong `docker-compose.yml`. Muốn nhận cảnh báo qua Slack/Discord/Teams thì sao chép `.env.example` thành `.env` và đặt `ALERT_WEBHOOK_URL`.
 
-Trước khi refresh, chạy `.\tasks.ps1 export-bi` để tạo các file Parquet trong `data/bi/` và bảo đảm `powerbi/map_shapes/taxi_zone_centroids.csv` có mặt (nếu thiếu, chạy `.\tasks.ps1 build-map`). Mở template chính thức [`powerbi/dashboard/NYC_Taxi_Dashboard.pbit`](powerbi/dashboard/NYC_Taxi_Dashboard.pbit) bằng Power BI Desktop, đặt parameter `RepoFolder` thành đường dẫn repository thực tế trên máy (không có dấu `\` ở cuối), rồi chọn **Home > Refresh**. PBIP/PBIR chỉ là định dạng trung gian chỉnh sửa cục bộ, không commit lên Git. Chưa xác nhận refresh bằng Power BI Desktop runtime. Chi tiết: [docs/guides/powerbi.md](docs/guides/powerbi.md).
+Trước khi refresh, chạy `.\tasks.ps1 export-bi` để tạo các file Parquet trong `data/bi/` và bảo đảm `powerbi/map_shapes/taxi_zone_centroids.csv` có mặt (nếu thiếu, chạy `.\tasks.ps1 build-map`). Mở template chính thức [`powerbi/dashboard/NYC_Taxi_Dashboard.pbit`](powerbi/dashboard/NYC_Taxi_Dashboard.pbit) bằng Power BI Desktop, đặt parameter `RepoFolder` thành đường dẫn repository thực tế trên máy (không có dấu `\` ở cuối), rồi chọn **Home > Refresh**. PBIP/PBIR chỉ là định dạng trung gian chỉnh sửa cục bộ, không commit lên Git. Bản `.pbit` ngày 26/12/2026 đã được refresh và đối chiếu thủ công với truy vấn SQL (14/14 PASS, bảng 9.2.6 của báo cáo). Chi tiết: [docs/guides/powerbi.md](docs/guides/powerbi.md).
 
 ## Lệnh thường dùng
 
@@ -112,7 +114,7 @@ DuckDB chỉ cho một tiến trình ghi: không chạy pipeline Mage và `dbt b
 | Pipeline end-to-end, lịch, cảnh báo | [docs/guides/pipeline.md](docs/guides/pipeline.md) |
 | Power BI | [docs/guides/powerbi.md](docs/guides/powerbi.md) |
 | Truy vấn OLAP của báo cáo (A1–A8, B1–B5) | [sql/olap/olap_queries.sql](sql/olap/olap_queries.sql) |
-| Mô hình dữ liệu (business event, Star Schema, câu hỏi phân tích) | [docs/data_modeling/modeling.pdf](docs/data_modeling/modeling.pdf) |
+| Mô hình dữ liệu (business event, Star Schema, câu hỏi phân tích) | Báo cáo đồ án, mục 3; từ điển dữ liệu: [docs/bao_cao/metadata.md](docs/bao_cao/metadata.md) |
 | Tài liệu cho báo cáo: khảo sát dữ liệu, metadata, thiết kế kiểm thử | [docs/bao_cao/](docs/bao_cao/) |
 
 ## Cấu trúc repository
@@ -135,7 +137,7 @@ DuckDB chỉ cho một tiến trình ghi: không chạy pipeline Mage và `dbt b
 │   └── run_sql.py            # chạy SQL chỉ đọc (dùng cho tasks.ps1 sql/profile)
 ├── tests/                    # run_quality_tests.py (runner QA) + 4 script kịch bản lỗi test_*.py
 ├── powerbi/                  # scripts/, queries/ (Power Query), dax/, map_shapes/, theme/, dashboard/*.pbit
-└── docs/                     # guides/, bao_cao/, data_modeling/, test_plans_and_logs/
+└── docs/                     # guides/, bao_cao/, test_plans_and_logs/
 ```
 
 Không commit: `data/raw`, `data/warehouse`, `data/bi`, `.env`, file `.pbix` (khoảng 125 MB, có dữ liệu) và project PBIP/PBIR trung gian. PBIT template chính thức được lưu tại [`powerbi/dashboard/NYC_Taxi_Dashboard.pbit`](powerbi/dashboard/NYC_Taxi_Dashboard.pbit).

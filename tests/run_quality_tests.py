@@ -216,6 +216,10 @@ MART_CONTRACT = {
 
 SCOPES = ["raw", "stage", "dimension", "fact", "olap"]
 
+# Tầng mà cổng deep của mỗi tầng cần smoke đạt trước (khớp với gates trong main). Khi chạy --scope một
+# tầng, smoke của các tầng này cũng phải chạy, nếu không cổng luôn báo BLOCKED.
+GATE_DEPENDENCIES = {"stage": ["raw"], "fact": ["stage", "dimension"], "olap": ["fact"]}
+
 
 # --------------------------------------------------------------------------- báo cáo
 class Reporter:
@@ -882,8 +886,10 @@ def main() -> int:
     if args.suite != "static":
         conn = open_readonly_connection(r)
     if conn is not None and args.suite in ("smoke", "deep", "all"):
-        smoke = run_smoke(r, conn, scopes)
-        if args.suite in ("deep", "all"):
+        run_deep = args.suite in ("deep", "all")
+        needed = {dep for s in scopes for dep in GATE_DEPENDENCIES.get(s, [])} if run_deep else set()
+        smoke = run_smoke(r, conn, [s for s in SCOPES if s in scopes or s in needed])
+        if run_deep:
             # Gate: chỉ chạy deep của một tầng khi mọi bảng của tầng đó qua smoke.
             gates = {
                 "raw": all(smoke.get(x) for x in RELATIONS["raw"]),

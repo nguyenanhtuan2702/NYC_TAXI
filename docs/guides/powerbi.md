@@ -29,7 +29,7 @@ Chạy sau mỗi lần pipeline (ingest → `dbt build`) có dữ liệu mới, 
 .\tasks.ps1 build-map        # chỉ khi cần dựng lại file bản đồ (cần internet lần đầu để cài extension spatial)
 ```
 
-Kết quả 18/11/2026: 12 file, ~110 MB (`mart_trips_daily` 64 MB, `mart_routes_monthly` 40 MB, còn lại < 4 MB).
+Kết quả 06/12/2026: 12 file, ~210 MB (`mart_hourly_activity` 104 MB, `mart_trips_daily` 65 MB, `mart_routes_monthly` 39 MB, còn lại < 2 MB).
 
 ## 2. Mở và refresh PBIT trong Power BI Desktop
 
@@ -51,7 +51,7 @@ Các bảng dưới đây là tài liệu tham khảo nếu cần dựng lại h
 | `DimPassengerGroup` | `dimpassengergroup.parquet` | Thêm `passengerorder` (No passenger count, Unknown cuối) |
 | `DimVendor`, `DimRateCode`, `DimDistanceGroup` | `dim*.parquet` | |
 | `TripsDaily`, `HourlyActivity` | `mart_trips_daily`, `mart_hourly_activity` | |
-| `RoutesMonthly` | `mart_routes_monthly` | Thêm `monthkey`, `route` = "khu vực đón → khu vực trả" |
+| `RoutesMonthly` | `mart_routes_monthly` | Thêm `monthkey`; `route_key` = "mã đón → mã trả"; `route_display` = "khu vực đón (mã) → khu vực trả (mã)" |
 | `TripProfile`, `MonthlyKPI` | `mart_trip_profile`, `mart_monthly_kpi` | Thêm `monthkey` |
 | `MapMode` | Bảng tĩnh trong M (không đọc file) | Một cột `mode` kiểu `text` gồm `Pickup`, `Dropoff`; dùng cho slicer Map mode trên `Routes & Map`, measure `Zone Map Value` đọc `MapMode[mode]` để chọn chỉ tiêu lượt đón/trả; **không tạo quan hệ** |
 | `RevenueComponent` | bảng tĩnh trong M (không đọc file) | 8 khoản doanh thu + `componentorder`, cho waterfall trang 7; **không tạo quan hệ** |
@@ -78,7 +78,7 @@ Tất cả là một-nhiều (1 → *), lọc một chiều từ Dimension sang 
 `HourlyActivity` có cột `borough` riêng (quận của điểm đón hoặc trả theo vai trò), không nối DimLocation.
 
 ### 2.3 Thiết lập cột (tham khảo khi dựng model thủ công)
-- **Mark as date table:** chọn `DimDate` > Table tools > Mark as date table > cột `fulldate` (cần cho `Revenue PM`, `Revenue PY`).
+- **Mark as date table:** chọn `DimDate` > Table tools > Mark as date table > cột `fulldate` (cần cho các measure dùng `SAMEPERIODLASTYEAR`, ví dụ `Card Share Change (pp)`, `Pickup Revenue YoY %`).
 - **Sort by column:** `DimDate[monthname]`, `DimMonth[monthname]` và `DimMonth[monthshort]` theo `month`; `DimDate[dayname]` và `HourlyActivity[dayname]` theo `dayofweek`; `HourlyActivity[monthname]` theo `month`; `HourlyActivity[timeslot]` theo `hour`; `DimMonth[yearmonth]` theo `monthkey`; `DimPaymentType[paymenttypename]` theo `paymentorder`; `DimPassengerGroup[passengergroupname]` theo `passengerorder`; `DimDistanceGroup[distancegroupname]` theo `distancegroupsk`; `RevenueComponent[component]` theo `componentorder`.
 - **Ẩn** (Hide in report view) mọi cột `*sk`, `monthkey`, và các cột thuộc tính trùng trong mart (`year`, `month`, `borough`, `vendorname`... của `TripsDaily`) để người xem luôn dùng cột của Dimension: tránh slicer chỉ lọc được một mart.
 - **Data category:** `DimLocation[latitude]` = Latitude, `[longitude]` = Longitude; `DimLocation[borough]` = State or Province (tùy chọn).
@@ -117,7 +117,7 @@ LocationID 264/265 không có geometry trong TopoJSON và được đánh dấu 
 
 ## 5. Đối chiếu số liệu
 
-Sau khi dựng xong, kiểm tra các giá trị sau (tính từ DuckDB ngày 18/11/2026, toàn kỳ 2024–2025, không lọc):
+Sau khi dựng xong, kiểm tra các giá trị sau (tính từ DuckDB ngày 18/11/2026, toàn kỳ 2024–2025, không lọc). PBIT mở ra đang lọc sẵn năm 2025, nên bỏ lọc năm và ngày trước khi so:
 
 | Kiểm tra | Giá trị đúng |
 |---|---|
@@ -133,7 +133,7 @@ Sau khi dựng xong, kiểm tra các giá trị sau (tính từ DuckDB ngày 18/
 | Khu vực đón nhiều nhất (`Zone Pickups`) | 237 Upper East Side South 3.914.225; 161 Midtown Center 3.861.733; 132 JFK Airport 3.826.639 |
 | B2 năm 2025 (ví dụ kiểm tra) | May: 4.201.783 trips, 123.319.399,64 USD; June: 3.978.324 trips, 117.898.926,26 USD; thay đổi revenue −4,40% |
 | B2 năm 2024 (ví dụ kiểm tra) | May: 3.662.559 trips, 106.909.224,54 USD; June: 3.476.120 trips, 100.121.367,53 USD; thay đổi revenue −6,35% |
-| B1 (`Profile Avg Tip Rate`, `Profile Avg Speed (mph)`) | Standard rate 23,69%, 10,19 mph; JFK 20,03%, 22,29 mph |
+| B1 (`Profile Avg Tip Rate`, `Profile Avg Speed (mph)`) | Standard rate 23,69%, 10,35 mph; JFK 20,03%, 20,19 mph (vận tốc tổng thể = tổng dặm / tổng giờ) |
 
 Lệch so với bảng này thường do: thiếu quan hệ hoặc quan hệ sai chiều, slicer đang lọc, hoặc cộng `HourlyActivity` không lọc vai trò.
 

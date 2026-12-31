@@ -100,6 +100,6 @@ Hai file CSV trong `dbt/seeds/` là nguồn duy nhất. Bộ nạp đọc thẳn
 ## Lưu ý
 
 - **Một tiến trình ghi**: DuckDB khóa file khi ghi. Nếu file đang bị khóa (dbt, DBeaver, Power BI, một lượt Mage khác), block thử kết nối lại 5 lần (chờ 2, 4, 8, 16s) rồi báo lỗi. `.\tasks.ps1 sql` mở chế độ chỉ đọc nhưng vẫn không mở được khi có tiến trình đang ghi.
-- **Dung lượng**: mỗi tháng khoảng 48–56 MB Parquet và ~3–3,5 triệu dòng. Đo ngày 16/11/2026: file DuckDB 336 MB sau 3 tháng (có 2 lần nạp lại), tức khoảng 100 MB/tháng; 24 tháng ước tính 2–3 GB. DuckDB không tự thu hồi chỗ của dòng đã xóa khi nạp lại; muốn thu gọn thì chép sang file mới (`ATTACH 'moi.duckdb' AS m; COPY FROM DATABASE nyc_taxi TO m;`).
+- **Dung lượng**: mỗi tháng khoảng 48–56 MB Parquet và ~3–3,5 triệu dòng. Đo ngày 16/11/2026: file DuckDB 336 MB sau 3 tháng (có 2 lần nạp lại), tức khoảng 100 MB/tháng cho riêng raw. Kho đủ 24 tháng (raw, Fact, mart) chiếm khoảng 6–9 GB, tùy số lần nạp lại và dựng lại. DuckDB không tự thu hồi chỗ của dòng đã xóa khi nạp lại; muốn thu gọn thì chép sang file mới (`ATTACH 'moi.duckdb' AS m; COPY FROM DATABASE nyc_taxi TO m;`).
 - **Tên file** phải đúng dạng `yellow_tripdata_YYYY-MM.parquet` với tháng 01–12 trong kỳ phân tích (`analysis_period.csv`, hiện 2024-01..2025-12); tên khác bị từ chối.
-- Nạp lại một tháng đã có trong Fact sẽ tạo `batch_id` mới, nên Fact incremental sẽ nạp lại tháng đó (trùng). Xử lý ở bước ELT.
+- Nạp lại một tháng đã có trong Fact sẽ tạo `batch_id` mới, nên lượt `dbt build` sau sẽ xóa dòng cũ của file đó trong Fact rồi chèn lại, không bị trùng.

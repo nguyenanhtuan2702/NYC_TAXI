@@ -1,6 +1,6 @@
 # OLAP mart (schema `olap`)
 
-Các bảng tổng hợp từ `dds.facttaxitrip` cho Power BI, xây bằng dbt (`dbt/models/olap_marts/`, materialized `table`). Mỗi mart phục vụ nhiều câu hỏi trong `docs/data_modeling/modeling.pdf` (mục 6), thay vì mỗi câu một bảng: ít logic trùng lặp, Power BI vẫn slice/dice tự do trong từng mart.
+Các bảng tổng hợp từ `dds.facttaxitrip` cho Power BI, xây bằng dbt (`dbt/models/olap_marts/`, materialized `table`). Mỗi mart phục vụ nhiều câu hỏi phân tích (A1–A8, B1–B5), thay vì mỗi câu một bảng: ít logic trùng lặp, Power BI vẫn slice/dice tự do trong từng mart.
 
 ## Các mart
 
@@ -35,7 +35,7 @@ Mart dùng thuộc tính Dimension **tại thời điểm chuyến đi** (DimLoc
 
 ## Measure
 
-Mọi mart (trừ `mart_hourly_activity`, chỉ có chuyến, hành khách, doanh thu) có cùng bộ cột từ macro `dbt/macros/olap_trip_measures.sql`. Mart **chỉ lưu các tổng cộng dồn được**, đúng phần "Measures bổ sung" của modeling.pdf; giá trị trung bình phải tính lại sau khi gộp nhóm, không lấy trung bình của trung bình.
+Mọi mart (trừ `mart_hourly_activity`, chỉ có chuyến, hành khách, doanh thu) có cùng bộ cột từ macro `dbt/macros/olap_trip_measures.sql`. Mart **chỉ lưu các tổng cộng dồn được**, đúng phần "Measures bổ sung" ở mục 3.4 của báo cáo; giá trị trung bình phải tính lại sau khi gộp nhóm, không lấy trung bình của trung bình.
 
 | Cột | Ý nghĩa |
 |---|---|
@@ -56,7 +56,7 @@ AvgRevenuePerTrip   = sum(total_revenue) / sum(total_trips)
 AvgPassengersPerTrip= sum(total_passengers) / sum(valid_passenger_trips)
 AvgDistancePerTrip  = sum(total_distance) / sum(valid_distance_trips)
 AvgTripDuration     = sum(total_duration_minutes) / sum(valid_duration_trips)
-AvgSpeed (từng chuyến, modeling.pdf trang 4) = sum(sum_trip_speed) / sum(valid_speed_trips)
+AvgSpeed (trung bình từng chuyến) = sum(sum_trip_speed) / sum(valid_speed_trips)
 OverallSpeed (B1, chỉ mart_trip_profile)     = sum(valid_speed_distance) / sum(valid_speed_hours)
 AvgTipRate (tổng thể, câu B1)                = sum(credit_tip_amount) / sum(credit_fare_amount)
 ```
@@ -80,5 +80,5 @@ Test: `models/olap_marts/schema.yml` (NOT NULL, `accepted_values` cho `activity_
 
 - Tổng: 85.745.246 chuyến, doanh thu 2.475.529.050,41 USD; khớp ở cả 5 mart.
 - Mẫu `mart_monthly_kpi`: mỗi tháng 2,9–4,2 triệu chuyến, doanh thu/chuyến 26,7–31,7 USD; tháng 12/2025 doanh thu tăng 25,6% so với 12/2024.
-- B1 (`mart_trip_profile`): tỷ lệ boa Standard rate 23,69%, JFK 20,03%; vận tốc trung bình Standard 10,2 mph, JFK 22,3 mph, Nassau/Westchester 29,5 mph.
-- Quan sát dữ liệu: mã giá Unknown (99, chủ yếu Flex Fare) có tỷ lệ boa 0% trên các chuyến thẻ; Group ride chỉ 118 chuyến nên tỷ lệ boa (267%) không có ý nghĩa thống kê.
+- B1 (`mart_trip_profile`): tỷ lệ boa Standard rate 23,69%, JFK 20,03%; vận tốc tổng thể (`OverallSpeed`) Standard 10,35 mph, JFK 20,19 mph, Nassau/Westchester 27,82 mph.
+- Quan sát dữ liệu: mã giá Unknown (99) có 1.266.262 chuyến, trong đó 1.264.435 là chuyến thẻ, và tỷ lệ boa là 0%; chuyến Flex Fare nằm ở Missing code (`-2`), không còn ở 99; Group ride chỉ 118 chuyến nên tỷ lệ boa (267%) không có ý nghĩa thống kê.
