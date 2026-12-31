@@ -117,7 +117,7 @@ LocationID 264/265 không có geometry trong TopoJSON và được đánh dấu 
 
 ## 5. Đối chiếu số liệu
 
-Sau khi dựng xong, kiểm tra các giá trị sau (tính từ DuckDB ngày 18/11/2026, toàn kỳ 2024–2025, không lọc). PBIT mở ra đang lọc sẵn năm 2025, nên bỏ lọc năm và ngày trước khi so:
+Sau khi dựng xong, kiểm tra các giá trị sau (tính từ DuckDB ngày 18/11/2026, toàn kỳ 2024–2025, không lọc). PBIT mở ra mặc định gồm cả 2024 và 2025; nếu đang chọn năm hoặc ngày thì bỏ chọn trước khi so:
 
 | Kiểm tra | Giá trị đúng |
 |---|---|
