@@ -1,5 +1,5 @@
 {#
-  Bộ measure dùng chung cho các OLAP mart (cộng dồn được), theo mục 3.4 của báo cáo.
+  Bộ measure dùng chung cho các OLAP mart (cộng dồn được), theo modeling.pdf mục 4.
   Các measure trung bình (AvgSpeed, AvgTipRate, AvgDistancePerTrip, ...) KHÔNG lưu sẵn vì
   không cộng dồn được; BI tính lại từ tổng và số chuyến hợp lệ tương ứng, ví dụ:
     AvgDistancePerTrip = total_distance / valid_distance_trips

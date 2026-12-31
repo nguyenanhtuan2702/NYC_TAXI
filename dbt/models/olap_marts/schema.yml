@@ -1,7 +1,7 @@
 version: 2
 
 # OLAP mart (schema olap): bảng tổng hợp từ FactTaxiTrip cho Power BI.
-# Câu hỏi phân tích (A1-A8, B1-B5) mà từng mart phục vụ: xem docs/guides/olap.md.
+# Câu hỏi trong modeling.pdf mà từng mart phục vụ: xem docs/guides/olap.md.
 # Đối chiếu tổng với Fact: tests/olap/assert_olap_marts_reconcile_fact.sql.
 
 models:

@@ -100,7 +100,7 @@ SQL lấy ngưỡng bằng macro `dq_threshold('DQ09')` (`dbt/macros/dq_rules.sq
 Container phải đang chạy và **không có pipeline Mage nào đang ghi** (DuckDB chỉ cho một tiến trình ghi).
 
 ```powershell
-.\tasks.ps1 dbt-build staging        # build 2 view + chạy 19 test (15 data test + 4 unit test)
+.\tasks.ps1 dbt-build staging        # build 2 view + chạy 13 test
 .\tasks.ps1 dbt-test staging         # chỉ chạy test
 ```
 

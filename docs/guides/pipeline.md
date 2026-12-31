@@ -36,7 +36,7 @@ Biến của pipeline (đặt trong `metadata.yaml`, ghi đè khi chạy bằng 
 |---|---|---|
 | `file_name` | `ALL` | `ALL` = mọi tháng 2024–2025 chưa nạp hoặc nguồn đã đổi; hoặc một file, vd `yellow_tripdata_2025-03.parquet` (nạp lại file đó) |
 | `check_source_updates` | `true` | So ETag/kích thước của file trên TLC (HEAD) với phiên bản đã nạp; khác thì tải và nạp lại |
-| `force_download` | `false` | `true` = tải lại từ TLC rồi mới nạp; file Parquet local cũ được giữ tới khi bản mới nạp xong (dùng với một `file_name`) |
+| `force_download` | `false` | `true` = bỏ file Parquet local, tải lại từ TLC trước khi nạp (dùng với một `file_name`) |
 | `qa_suite` | `all` | `smoke`, `deep` hoặc `all` |
 | `qa_large_scans` | `false` | `true` = thêm kiểm tra quét toàn bộ staging/Fact (chậm hơn) |
 | `dbt_select` | (trống) | Giới hạn `dbt build`, vd `olap_marts` |
@@ -80,7 +80,11 @@ Trigger `monthly_e2e` lưu trong `mage/pipelines/nyc_taxi_e2e/triggers.yaml` (Ma
 - **TLC phát hành lại file:** mỗi lượt `ALL`, với file đã SUCCESS, pipeline gửi `HEAD` lên TLC rồi so ETag (hoặc kích thước) với `control.source_file_meta`. Khác nhau thì in `[SOURCE UPDATED]`, tải lại và nạp lại. Fact delete+insert theo file nên không bị trùng.
   - Các file nạp trước khi có cơ chế này được ghi mốc ở lượt đầu: kích thước file local bằng Content-Length thì coi là cùng phiên bản.
   - Mất mạng hoặc `HEAD` lỗi thì in `[UNVERIFIED]`, giữ bản đã nạp và liệt kê file đó riêng trong dòng tổng kết ("chưa xác minh nguồn"); không coi là "nguồn không đổi" (xem `ingestion.md`).
-- **Fact dọn dòng cũ không còn trong `raw`:** `pre_hook` của `fact_taxi_trips` xóa mọi dòng có cặp (file, batch) không còn trong `raw.yellow_tripdata`, mất khoảng 0,5 giây. Nhờ vậy cả file đã xóa khỏi raw lẫn file nạp lại mà không có dòng nào hợp lệ đều được dọn (#4), không cần `--full-refresh`.
+- **Fact dọn file đã bị xóa khỏi `raw`:** `pre_hook` của `fact_taxi_trips` xóa các `sourcefilename` không còn trong `raw.yellow_tripdata`, mất khoảng 0,5 giây. Trường hợp hiếm còn lại là nạp lại một file mà mọi dòng đều không hợp lệ: test `assert_fact_matches_staging` sẽ FAIL và chặn pipeline. Sửa bằng lệnh (chạy trong PowerShell; `tasks.ps1 dbt-build` không nhận `--full-refresh`):
+
+  ```powershell
+  docker compose exec -T -w /home/src/dbt mage /opt/dbt/bin/dbt build --full-refresh --select fact_taxi_trips+ --profiles-dir /home/src/dbt
+  ```
 
 ## Bảo mật
 

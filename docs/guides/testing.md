@@ -16,6 +16,9 @@ Chạy trong container Mage (có sẵn thư viện `duckdb` 1.5.x, cùng phiên 
 .\tasks.ps1 qa                # smoke (mặc định)
 .\tasks.ps1 qa deep           # smoke + deep, bỏ qua các kiểm tra quét lớn (NOT RUN)
 .\tasks.ps1 qa full           # all + --include-large-scans: đầy đủ, ~5-7 phút trên 24 tháng
+
+# Lệnh gốc, có thêm lựa chọn phạm vi (raw | stage | dimension | fact | olap)
+docker compose exec -T mage python /home/src/tests/run_quality_tests.py --suite deep --scope fact
 ```
 
 Mỗi lượt chạy ghi `docs/test_plans_and_logs/runs/run_<thời điểm UTC>.json` và `.md` (không commit, trừ bản mẫu). Trạng thái: `PASS`, `FAIL`, `BLOCKED` (không chạy được do điều kiện trước chưa đạt), `NOT RUN` (cần `--include-large-scans`), `NOT APPLICABLE`.
