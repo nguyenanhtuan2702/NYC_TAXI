@@ -3,7 +3,7 @@
 Tài liệu này mô tả chi tiết thiết kế, quy tắc làm sạch dữ liệu, quy trình ETL và kịch bản kiểm thử nghiệm thu cho bảng dữ kiện trung tâm **`dds.facttaxitrip`** của Star Schema, build bằng dbt-duckdb trên cùng file DuckDB với Mage (`data/warehouse/nyc_taxi.duckdb`).
 
 - **Nguồn dữ liệu:** view `stage.stg_yellow_taxi_trips` kết hợp 8 bảng Dimension trong `dds` (xem [dimension.md](dimension.md)).
-- **Căn cứ thiết kế:** mục 3 của báo cáo (Phân tích và thiết kế DDS).
+- **Căn cứ thiết kế:** tài liệu `docs/data_modeling/modeling.pdf` (trang 3–6).
 - **Đích đến:** model dbt `dbt/models/dds/facts/fact_taxi_trips.sql` → `dds.facttaxitrip`.
 
 ---
@@ -61,7 +61,7 @@ Kịch bản #34 (đổi zone SCD2): xem `dimension.md`.
 
 Khóa Unknown (`-1`) trong Fact: **0 dòng ở mọi khóa**. Hai trường hợp đặc biệt được xử lý trong Dimension:
 - 759 chuyến đón cuối 2025 nhưng trả khách trong 01/2026 (muộn nhất 05/01/2026): `DimDate` kéo dài tới 2026-01-31 nên `DropoffDateSK` vẫn có ngày.
-- 14.181.248 chuyến có `passenger_count` NULL (13,53 triệu, chủ yếu Flex Fare) hoặc 0 (0,66 triệu): gán nhóm `NONE` (`PassengerGroupSK = 0`), Fact join bằng `CASE WHEN passenger_count > 0 THEN passenger_count ELSE 0 END`.
+- 14.181.248 chuyến có `passenger_count` NULL (13,53 triệu, chủ yếu Flex Fare) hoặc 0 (0,66 triệu): gán nhóm `NONE` (`PassengerGroupSK = 0`), Fact join bằng `coalesce(passenger_count, 0)`.
 
 Lưu ý Power BI: `DimDate` có tháng 01/2026 nhưng không có chuyến nào **đón** trong tháng đó; lọc theo `PickupDateSK` sẽ không thấy dữ liệu 2026.
 
@@ -73,7 +73,7 @@ Lưu ý Power BI: `DimDate` có tháng 01/2026 nhưng không có chuyến nào *
 Mỗi dòng trong bảng `dds.facttaxitrip` biểu diễn **một chuyến đi taxi đơn lẻ đã hoàn thành** được ghi nhận trên hệ thống đồng hồ tính cước của xe Yellow Taxi.
 
 ### 1.2. Danh sách Khóa ngoại (11 Foreign Keys tới 8 Dimension)
-Toàn bộ khóa ngoại tham chiếu đến Surrogate Key của 8 bảng Dimension (trong dbt: SK ổn định sinh từ khóa tự nhiên). Cơ chế ETL sử dụng `LEFT JOIN` nên không mất chuyến nào khi thiếu mã. Với khu vực, hãng xe, thanh toán và mã giá (#30): mã NULL về `-2` (Missing code); mã âm, hoặc mã khu vực không có trong lookup, về `-3` (Unmapped code); mã lạ không âm của hãng xe, thanh toán, mã giá có dòng Unmapped code riêng trong Dimension. `-1` (Unknown) chỉ dành cho khóa mồ côi, hiện có 0 dòng.
+Toàn bộ khóa ngoại tham chiếu đến Surrogate Key của 8 bảng Dimension (trong dbt: SK ổn định sinh từ khóa tự nhiên). Cơ chế ETL sử dụng `LEFT JOIN` và bọc hàm `COALESCE(dim.SK, -1)` để bảo toàn 100% doanh thu, đưa các bản ghi mồ côi hoặc thiếu thông tin về dòng mặc định `-1 (Unknown)`.
 
 | Tên cột Foreign Key | Kiểu | Bảng Dimension tham chiếu | Khóa tự nhiên nguồn | Ghi chú nghiệp vụ |
 | :--- | :--- | :--- | :--- | :--- |
@@ -83,14 +83,14 @@ Toàn bộ khóa ngoại tham chiếu đến Surrogate Key của 8 bảng Dimens
 | `DropoffTimeSK` | INT | `dds.DimTime(TimeSK)` | `dropoff (hour, minute)` | Khung giờ trả khách |
 | `PickupLocationSK` | INT | `dds.DimLocation(LocationSK)` | `pu_location_id` + giờ đón trong `[ValidFrom, ValidTo)` (SCD2) | Điểm đón (Taxi Zone) |
 | `DropoffLocationSK`| INT | `dds.DimLocation(LocationSK)` | `do_location_id` + giờ trả trong `[ValidFrom, ValidTo)` (SCD2) | Điểm trả (Taxi Zone) |
-| `VendorSK` | INT | `dds.DimVendor(VendorSK)` | `vendor_id` | Hãng xe: Creative Mobile Technologies, Curb Mobility, Myle Technologies, Helix (Helix không có chuyến nào trong Fact) |
+| `VendorSK` | INT | `dds.DimVendor(VendorSK)` | `vendor_id` | Hãng xe (CMT / VTS) |
 | `PaymentTypeSK` | INT | `dds.DimPaymentType(PaymentTypeSK)` | `payment_type` | Thẻ tín dụng, tiền mặt,... |
-| `RateCodeSK` | INT | `dds.DimRateCode(RateCodeSK)` | `ratecode_id` (NULL → `-2` Missing code; mã âm → `-3` Unmapped code) | Tiêu chuẩn, JFK, Newark,... |
-| `PassengerGroupSK`| INT | `dds.DimPassengerGroup(PassengerGroupSK)` | `CASE WHEN passenger_count > 0 THEN passenger_count ELSE 0 END` | Không ghi nhận (0/NULL/âm), 1 người, 2-4 người, 5+ |
+| `RateCodeSK` | INT | `dds.DimRateCode(RateCodeSK)` | `COALESCE(ratecode_id, 99)` | Tiêu chuẩn, JFK, Newark,... |
+| `PassengerGroupSK`| INT | `dds.DimPassengerGroup(PassengerGroupSK)` | `coalesce(passenger_count, 0)` | Không ghi nhận (0/NULL), 1 người, 2-4 người, 5+ |
 | `DistanceGroupSK` | INT | `dds.DimDistanceGroup(DistanceGroupSK)` | `trip_distance` | <2mi, 2-5mi, >5mi |
 
 ### 1.3. Base Measures vật lý (Lưu trực tiếp trong Fact - Additive Measures)
-Theo mục 3.4 của báo cáo, Fact lưu 14 measures cơ sở có thể cộng dồn theo mọi chiều phân tích:
+Theo đúng trang 3 của tài liệu `modeling.pdf`, Fact lưu 14 measures cơ sở có thể cộng dồn theo mọi chiều phân tích:
 
 | Tên cột Measure | Kiểu | Ý nghĩa nghiệp vụ |
 | :--- | :--- | :--- |
@@ -99,13 +99,13 @@ Theo mục 3.4 của báo cáo, Fact lưu 14 measures cơ sở có thể cộng 
 | `TripDistance` | DOUBLE | Quãng đường di chuyển (dặm - miles). |
 | `TripDurationMinutes` | DOUBLE | Thời lượng chuyến đi tính bằng phút: `(DropoffDateTime - PickupDateTime)`. |
 | `FareAmount` | DOUBLE | Tiền cước chính tính theo đồng hồ. |
-| `Extra` | DOUBLE | Phụ phí giờ cao điểm, ban đêm; mức hay gặp là $2.50 và $1.00, có dòng cao hơn vì gộp thêm phụ phí khác. |
+| `Extra` | DOUBLE | Phụ phí giờ cao điểm ($1.00) / ban đêm ($0.50). |
 | `MTATax` | DOUBLE | Thuế/phí MTA ($0.50). |
 | `TipAmount` | DOUBLE | Tiền boa ghi nhận (chủ yếu từ thanh toán thẻ tín dụng). |
 | `TollsAmount` | DOUBLE | Tiền phí cầu đường, hầm qua trạm thu phí. |
 | `ImprovementSurcharge` | DOUBLE | Phí cải thiện hạ tầng và dịch vụ taxi. |
 | `CongestionSurcharge` | DOUBLE | Phụ phí chống ùn tắc giao thông Manhattan ($2.50). |
-| `AirportFee` | DOUBLE | Phụ phí sân bay ($1.75), chủ yếu thu ở chuyến đón tại JFK, LaGuardia. |
+| `AirportFee` | DOUBLE | Phụ phí đưa/đón tại các sân bay JFK, LaGuardia ($1.25). |
 | `CBDCongestionFee` | DOUBLE | Phí ùn tắc khu vực trung tâm Manhattan (áp dụng từ 2025). |
 | `TotalAmount` | DOUBLE | Tổng số tiền thanh toán thực tế của hành khách. |
 
@@ -120,17 +120,16 @@ Bảng Fact được trang bị 4 cột metadata kỹ thuật chuẩn Kimball đ
 | `LoadedAt` | TIMESTAMP | Thời điểm bản ghi được nạp vào Fact (Watermark). |
 
 ### 1.5. Semantic Measures (Được tính toán động trên BI / OLAP - Không lưu vật lý)
-Theo mục 3.4 của báo cáo, các measures phái sinh sau được định nghĩa bằng công thức động (DAX / SQL aggregations) để tối ưu dung lượng và tránh sai sót khi tổng hợp nhiều chiều:
+Theo trang 4 của `modeling.pdf`, các measures phái sinh sau được định nghĩa bằng công thức động (DAX / SQL aggregations) để tối ưu dung lượng và tránh sai sót khi tổng hợp nhiều chiều:
 - **`AvgRevenuePerTrip`** = `SUM(TotalAmount) / SUM(TotalTrips)`
-- Ba trung bình sau chia cho **số chuyến có giá trị hợp lệ (> 0)**, không chia cho tổng số chuyến, để chuyến thiếu số khách hoặc 0 dặm không kéo thấp kết quả:
-  - **`AvgPassengersPerTrip`** = `SUM(PassengerCount) / (số chuyến có PassengerCount > 0)`. Trong mart: `sum(total_passengers) / sum(valid_passenger_trips)`.
-  - **`AvgDistancePerTrip`** = `SUM(TripDistance) / (số chuyến có TripDistance > 0)`. Trong mart: `sum(total_distance) / sum(valid_distance_trips)`.
-  - **`AvgTripDuration`** = `SUM(TripDurationMinutes) / (số chuyến có TripDurationMinutes > 0)`. Trong mart: `sum(total_duration_minutes) / sum(valid_duration_trips)`.
+- **`AvgPassengersPerTrip`** = `SUM(PassengerCount) / SUM(TotalTrips)`
+- **`AvgDistancePerTrip`** = `SUM(TripDistance) / SUM(TotalTrips)`
+- **`AvgTripDuration`** = `SUM(TripDurationMinutes) / SUM(TotalTrips)`
 - **Vận tốc (#31): tử số và mẫu số phải lấy trên cùng một tập chuyến.** Tập đó gồm các chuyến có vận tốc hợp lệ: quãng đường > 0, thời lượng > 0, vận tốc ≤ ngưỡng DQ09 (100 mph). Có hai cách đọc, đặt tên khác nhau để không lẫn:
-  - **`AvgSpeed`**: trung bình vận tốc **từng chuyến** (khác `AvgSpeed` ở mục 3.4 của báo cáo, vốn là vận tốc tổng thể bên dưới), `= SUM(SumTripSpeed) / SUM(ValidSpeedTrips)`. Trong mart: `sum(sum_trip_speed) / sum(valid_speed_trips)`.
-  - **`OverallSpeed`**: vận tốc **tổng thể** của câu B1 (mục 3.4 của báo cáo gọi là `AvgSpeed`), `= tổng dặm / tổng giờ`, tính trên đúng tập chuyến hợp lệ ở trên. Trong mart: `sum(valid_speed_distance) / sum(valid_speed_hours)`, chỉ có ở `mart_trip_profile`.
+  - **`AvgSpeed`**: trung bình vận tốc **từng chuyến** (modeling.pdf trang 4–5), `= SUM(SumTripSpeed) / SUM(ValidSpeedTrips)`. Trong mart: `sum(sum_trip_speed) / sum(valid_speed_trips)`.
+  - **`OverallSpeed`**: vận tốc **tổng thể** của câu B1 (modeling.pdf trang 9), `= tổng dặm / tổng giờ`, tính trên đúng tập chuyến hợp lệ ở trên. Trong mart: `sum(valid_speed_distance) / sum(valid_speed_hours)`, chỉ có ở `mart_trip_profile`.
   - **Không** dùng `SUM(TripDistance) / SUM(TripDurationMinutes)` của mọi chuyến: tử và mẫu khác tập, nên chuyến 0 dặm hoặc thời lượng lỗi làm lệch kết quả.
-- **`AvgTipRate`** (#31): tỷ lệ boa tổng thể của câu B1 (mục 3.4 của báo cáo), `= SUM(TipAmount) / SUM(FareAmount) × 100%`. Chỉ tính trên chuyến **thanh toán thẻ tín dụng** có `FareAmount > 0`, vì tiền boa tiền mặt không được ghi nhận. Trong mart: `sum(credit_tip_amount) / sum(credit_fare_amount)`. Trung bình tỷ lệ boa từng chuyến là `sum(sum_trip_tip_rate) / sum(valid_tip_rate_trips)`, cùng tập chuyến.
+- **`AvgTipRate`** (#31): tỷ lệ boa tổng thể của câu B1 (modeling.pdf trang 9), `= SUM(TipAmount) / SUM(FareAmount) × 100%`. Chỉ tính trên chuyến **thanh toán thẻ tín dụng** có `FareAmount > 0`, vì tiền boa tiền mặt không được ghi nhận. Trong mart: `sum(credit_tip_amount) / sum(credit_fare_amount)`. Trung bình tỷ lệ boa từng chuyến (modeling.pdf trang 4) là `sum(sum_trip_tip_rate) / sum(valid_tip_rate_trips)`, cùng tập chuyến.
 - Định nghĩa cột mart và DAX tương ứng: xem [olap.md](olap.md) mục công thức và `powerbi/dax/measures.dax`.
 
 ---

@@ -104,7 +104,7 @@ Số dòng trong bảng là số dòng **trong Fact** (sau khi đã loại các 
 | # | Dị thường | Quy tắc (cờ staging) | Toàn bộ raw | Còn trong Fact | Cách xử lý |
 |---|---|---|---:|---:|---|
 | 6 | Thiếu hoặc sai số hành khách (NULL, 0 hoặc âm) | `is_passenger_missing` | 16.364.542 (18,20%) | 14.181.248 | `passenger_count` NULL hoặc âm (#27; dữ liệu thực không có số âm) → 0, xếp vào nhóm khách NONE; loại khỏi trung bình khách/chuyến (`valid_passenger_trips` chỉ đếm khách > 0) |
-| 7 | Flex Fare: 5 cột (`passenger_count`, `ratecode_id`, `store_and_fwd_flag`, `congestion_surcharge`, `airport_fee`) cùng NULL | `is_flex_fare`, `is_surcharge_missing` | 15.703.126 (17,47%) | 13.525.377 | Giữ chuyến; phụ phí NULL coi là 0; `ratecode_id` NULL → −2 (Missing code) |
+| 7 | Flex Fare: 5 cột (`passenger_count`, `ratecode_id`, `store_and_fwd_flag`, `congestion_surcharge`, `airport_fee`) cùng NULL | `is_flex_fare`, `is_surcharge_missing` | 15.703.126 (17,47%) | 13.525.377 | Giữ chuyến; phụ phí NULL coi là 0; `ratecode_id` NULL → 99 (Unknown) |
 | 8 | Quãng đường bằng 0 | `is_distance_non_positive` | 2.179.263 (2,42%) | 1.849.158 | Giữ (vẫn có doanh thu); loại khỏi trung bình quãng đường và vận tốc |
 | 9 | Vận tốc > 100 mph (ngưỡng Rule DQ09) | `is_speed_over_100mph` | 24.361 (0,03%) | 23.637 | Giữ; loại khỏi trung bình vận tốc (`olap_valid_speed`, cùng ngưỡng DQ09) |
 | 10 | Chuyến dài hơn 24 giờ | `is_duration_over_24h` | 582 | 570 | Giữ, chỉ gắn cờ |
