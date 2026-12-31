@@ -18,7 +18,7 @@ Kho có ba nhóm metadata:
 |---|---|---|---|---:|---|---|
 | Source → Staging | `raw` | `yellow_tripdata` | table | 89.892.322 | một chuyến trong file nguồn | Mage (`load_trips_to_raw.py`) |
 | | `raw` | `taxi_zone_lookup` | table | 265 | một khu vực | Mage (`export_zone_lookup.py`) |
-| | `control` | `etl_control` | table | 27 | một lần nạp một file | Mage |
+| | `control` | `etl_control` | table | 28 | một lần nạp một file | Mage |
 | | `control` | `source_file_meta` | table | 24 | một file nguồn TLC | Mage |
 | | `control` | `analysis_period` | table (seed) | 1 | cấu hình kỳ phân tích | dbt seed (`dbt/seeds/analysis_period.csv`, #32) |
 | | `control` | `raw_trip_column_mapping` | table (seed) | 20 | một cột của `raw.yellow_tripdata` | dbt seed (`dbt/seeds/raw_trip_column_mapping.csv`, #35) |
@@ -32,7 +32,7 @@ Kho có ba nhóm metadata:
 | | `dq` | `dq_rule_violations` | table | 384 | một Rule × một tháng file nguồn | dbt |
 
 Quy ước chung:
-- **Tên cột:** tầng `raw`, `stage`, `olap`, `dq` dùng `snake_case`; tầng `dds` viết liền chữ thường (`pickupdatesk`, `totalamount`) theo thiết kế Star Schema trong `modeling.pdf`.
+- **Tên cột:** tầng `raw`, `stage`, `olap`, `dq` dùng `snake_case`; tầng `dds` viết liền chữ thường (`pickupdatesk`, `totalamount`) theo thiết kế Star Schema ở mục 3.5 của báo cáo.
 - **Khóa thay thế (SK):** số nguyên, ổn định giữa các lần build (không dùng số tự tăng), để Fact incremental không bị lệch khóa. Mọi Dimension có một dòng **Unknown với SK = −1**.
 - **Tiền:** USD. **Quãng đường:** dặm (mile). **Thời gian:** giờ địa phương New York, không có múi giờ (`TIMESTAMP`), đúng như file TLC.
 
@@ -141,7 +141,7 @@ Grain: **một chuyến hợp lệ** (`stg.is_valid_for_fact`). Nạp incrementa
 | `vendorsk` | INTEGER | FK → `dimvendor` | `vendor_id`; NULL → −2, mã âm → −3 |
 | `paymenttypesk` | INTEGER | FK → `dimpaymenttype` | `payment_type`; NULL → −2, mã âm → −3 |
 | `ratecodesk` | INTEGER | FK → `dimratecode` | `ratecode_id`; NULL (chuyến Flex Fare) → −2, mã âm → −3. Trước #30, NULL được gộp vào 99 |
-| `passengergroupsk` | INTEGER | FK → `dimpassengergroup` | Nhóm của `coalesce(passenger_count, 0)` |
+| `passengergroupsk` | INTEGER | FK → `dimpassengergroup` | Nhóm của `CASE WHEN passenger_count > 0 THEN passenger_count ELSE 0 END` |
 | `distancegroupsk` | INTEGER | FK → `dimdistancegroup` | Nhóm của `trip_distance` |
 | `pickupdatetime`, `dropoffdatetime` | TIMESTAMP | Thuộc tính | Giữ thời điểm gốc |
 | `totaltrips` | INTEGER | Measure | Luôn = 1 (đếm chuyến bằng phép cộng) |
@@ -234,7 +234,7 @@ Mỗi lần nạp một file (Zone Lookup hoặc một tháng chuyến đi) ghi 
 | `error_message` | VARCHAR | Thông báo lỗi khi `FAILED` (vd schema drift: file thiếu cột bắt buộc) |
 | `started_at`, `finished_at` | TIMESTAMP | Thời gian bắt đầu, kết thúc |
 
-Dùng để: chọn tháng cần nạp (bỏ qua tháng đã `SUCCESS`), tính LSET (tháng cuối của dãy tháng liên tục đã nạp), đối chiếu số dòng (QA `RAW-REC-01`, `RAW-REC-02`, `RAW-REC-03`). Ngày 06/12/2026: 27 dòng, 27 `SUCCESS` (24 file chuyến đi, 3 lần nạp Zone Lookup).
+Dùng để: chọn tháng cần nạp (bỏ qua tháng đã `SUCCESS`), tính LSET (tháng cuối của dãy tháng liên tục đã nạp), đối chiếu số dòng (QA `RAW-REC-01`, `RAW-REC-02`, `RAW-REC-03`). Ngày 06/12/2026: 28 dòng, 28 `SUCCESS` (24 file chuyến đi, 4 lần nạp Zone Lookup).
 
 ### 3.2. `control.source_file_meta`: phiên bản file nguồn
 

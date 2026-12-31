@@ -21,7 +21,7 @@ DEFINE
         DIVIDE ( SUM ( TripsDaily[total_distance] ), SUM ( TripsDaily[valid_distance_trips] ) )
     MEASURE TripsDaily[Avg Trip Duration (min)] =
         DIVIDE ( SUM ( TripsDaily[total_duration_minutes] ), SUM ( TripsDaily[valid_duration_trips] ) )
-    // Trung bình vận tốc từng chuyến hợp lệ (modeling.pdf trang 4).
+    // Trung bình vận tốc từng chuyến hợp lệ.
     MEASURE TripsDaily[Avg Speed (mph)] =
         DIVIDE ( SUM ( TripsDaily[sum_trip_speed] ), SUM ( TripsDaily[valid_speed_trips] ) )
     // Tỷ lệ boa tổng thể trên chuyến thẻ tín dụng có cước > 0 (câu B1).
@@ -153,10 +153,15 @@ DEFINE
             )
     MEASURE TripsDaily[Avg Revenue per Trip PY] = DIVIDE ( [Revenue PY], [Trips PY] )
     MEASURE TripsDaily[Avg Revenue per Trip YoY %] =
-        IF (
-            NOT ISBLANK ( [Trips] ) && HASONEVALUE ( DimMonth[year] ),
-            DIVIDE ( [Avg Revenue per Trip] - [Avg Revenue per Trip PY], [Avg Revenue per Trip PY] )
-        )
+        VAR CurrentAvg = DIVIDE ( [Revenue], [Trips] )
+        VAR PreviousAvg = DIVIDE ( [Revenue PY], [Trips PY] )
+        RETURN
+            IF (
+                NOT ISBLANK ( CurrentAvg )
+                    && NOT ISBLANK ( PreviousAvg )
+                    && PreviousAvg <> 0,
+                DIVIDE ( CurrentAvg - PreviousAvg, PreviousAvg )
+            )
     // Độ đầy đủ của dữ liệu hành khách: 2024 thiếu 10,79% chuyến, 2025 thiếu 21,67% (chủ yếu Flex Fare),
     // nên tổng hành khách KHÔNG so sánh được giữa các năm. Trang 1 hiện chỉ số này thay cho YoY hành khách.
     MEASURE TripsDaily[Trips Without Passenger %] =
@@ -263,17 +268,17 @@ DEFINE
         DIVIDE ( [Revenue], CALCULATE ( [Revenue], REMOVEFILTERS ( DimVendor ) ) )
     // Khu vực đón có doanh thu cao nhất trong lựa chọn hiện tại (card K2). Hòa thì nối tên.
     MEASURE TripsDaily[Top Zone] =
-        VAR t = TOPN ( 1, ADDCOLUMNS ( VALUES ( DimLocation[zone] ), "@r", [Revenue] ), [@r], DESC )
-        RETURN IF ( NOT ISBLANK ( [Revenue] ), CONCATENATEX ( t, DimLocation[zone], ", " ) )
+        VAR t = TOPN ( 1, ADDCOLUMNS ( VALUES ( HourlyActivity[zone] ), "@r", HourlyActivity[Pickup Revenue (Borough)] ), [@r], DESC )
+        RETURN IF ( NOT ISBLANK ( HourlyActivity[Pickup Revenue (Borough)] ), CONCATENATEX ( t, HourlyActivity[zone], ", " ) )
     MEASURE TripsDaily[Top Zone Revenue Share] =
-        VAR t = TOPN ( 1, ADDCOLUMNS ( VALUES ( DimLocation[zone] ), "@r", [Revenue] ), [@r], DESC )
-        RETURN DIVIDE ( MAXX ( t, [@r] ), [Revenue] )
+        VAR t = TOPN ( 1, ADDCOLUMNS ( VALUES ( HourlyActivity[zone] ), "@r", HourlyActivity[Pickup Revenue (Borough)] ), [@r], DESC )
+        RETURN DIVIDE ( MAXX ( t, [@r] ), HourlyActivity[Pickup Revenue (Borough)] )
     MEASURE TripsDaily[Leading Vendor] =
-        VAR t = TOPN ( 1, ADDCOLUMNS ( VALUES ( DimVendor[vendorname] ), "@r", [Revenue] ), [@r], DESC )
-        RETURN IF ( NOT ISBLANK ( [Revenue] ), CONCATENATEX ( t, DimVendor[vendorname], ", " ) )
+        VAR t = TOPN ( 1, ADDCOLUMNS ( VALUES ( HourlyActivity[vendorname] ), "@r", HourlyActivity[Pickup Revenue (Borough)] ), [@r], DESC )
+        RETURN IF ( NOT ISBLANK ( HourlyActivity[Pickup Revenue (Borough)] ), CONCATENATEX ( t, HourlyActivity[vendorname], ", " ) )
     MEASURE TripsDaily[Leading Vendor Share] =
-        VAR t = TOPN ( 1, ADDCOLUMNS ( VALUES ( DimVendor[vendorname] ), "@r", [Revenue] ), [@r], DESC )
-        RETURN DIVIDE ( MAXX ( t, [@r] ), [Revenue] )
+        VAR t = TOPN ( 1, ADDCOLUMNS ( VALUES ( HourlyActivity[vendorname] ), "@r", HourlyActivity[Pickup Revenue (Borough)] ), [@r], DESC )
+        RETURN DIVIDE ( MAXX ( t, [@r] ), HourlyActivity[Pickup Revenue (Borough)] )
     // HourlyActivity có cột borough riêng, không nối DimLocation: chuyển bộ lọc slicer quận (DimLocation)
     // sang HourlyActivity[borough] bằng TREATAS (vai trò pickup nên đúng là quận điểm đón).
     // KEEPFILTERS bắt buộc: không có nó, TREATAS ghi đè bộ lọc sẵn có trên HourlyActivity[borough]
